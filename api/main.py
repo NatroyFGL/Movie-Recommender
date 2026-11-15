@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
-from sqlmodel import Field, Session, SQLModel, select
+from sqlmodel import Field, Session, SQLModel, col, delete, select
+
 
 from api.database import Movie, Rating, create_tables, get_session
 from api.posters import get_poster
@@ -65,7 +66,8 @@ def list_movies(
 ):
     query = select(Movie).order_by(Movie.id)
     if search:
-        query = query.where(Movie.title.contains(search))
+        query = query.where(col(Movie.title).icontains(search))
+
 
     total = len(session.exec(query).all())
     page = session.exec(query.offset(offset).limit(limit)).all()
@@ -111,6 +113,7 @@ def update_movie(movie_id: int, changes: MovieUpdate, session: Session = Depends
 @app.delete('/movies/{movie_id}', status_code=204)
 def delete_movie(movie_id: int, session: Session = Depends(get_session)):
     movie = find_movie(session, movie_id)
+    session.exec(delete(Rating).where(Rating.movie_id == movie_id))
     session.delete(movie)
     session.commit()
     reset_index()

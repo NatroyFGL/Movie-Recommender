@@ -1,0 +1,11 @@
+.env
+.git/
+data/
+model/
+notebooks/
+tests/
+*.db
+*.png
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/

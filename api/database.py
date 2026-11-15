@@ -1,7 +1,12 @@
+import os
+
 from sqlmodel import Field, Session, SQLModel, UniqueConstraint, create_engine
 
-DATABASE_URL = 'sqlite:///movies.db'
-engine = create_engine(DATABASE_URL, connect_args={'check_same_thread': False})
+#Docker sets DATABASE_URL to Postgres. without Docker it falls back to the SQLite file
+DATABASE_URL = os.getenv('DATABASE_URL', 'sqlite:///movies.db')
+connect_args = {'check_same_thread': False} if DATABASE_URL.startswith('sqlite') else {}
+engine = create_engine(DATABASE_URL, connect_args=connect_args)
+
 
 class Movie(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
