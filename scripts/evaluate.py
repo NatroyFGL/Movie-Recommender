@@ -1,0 +1,99 @@
+import numpy as np
+import pandas as pd
+from sqlmodel import Session, select
+
+from api.database import Movie, Rating, engine
+from api.recommender import build_index, recommend_for_user
+
+K = 10
+LIKED = 4   #4-5 stars counts as "liked"
+
+
+#all movies + all ratings from the database
+def load_data(db_engine=engine):
+    with Session(db_engine) as session:
+        movies = session.exec(select(Movie).order_by(Movie.id)).all()
+        ratings = session.exec(select(Rating)).all()
+    ratings = pd.DataFrame([{'user_id': r.user_id, 'movie_id': r.movie_id, 'stars': r.stars} for r in ratings])
+    return movies, ratings
+
+
+#hide 20% of every user's ratings. models only see train, then we check them against test
+def split_ratings(ratings, test_size=0.2, seed=42):
+    test = ratings.groupby('user_id').sample(frac=test_size, random_state=seed)
+    train = ratings.drop(test.index)
+    return train, test
+
+
+#give one model the exam: for each user, recommend k movies from their train ratings,
+#then count how many of their hidden liked movies it found
+def evaluate(recommend_fn, train, test, k=K):
+    train_by_user = {user_id: dict(zip(group['movie_id'], group['stars'])) for user_id, group in train.groupby('user_id')}
+    hidden_likes = test[test['stars'] >= LIKED].groupby('user_id')['movie_id'].apply(set)
+
+    hits, precisions, recalls = [], [], []
+    for user_id, hidden in hidden_likes.items():
+        seen = train_by_user.get(user_id, {})
+        found = len(set(recommend_fn(seen, k)) & hidden)
+        hits.append(found > 0)
+        precisions.append(found / k)
+        recalls.append(found / len(hidden))
+
+    return {
+        'users': len(hits),
+        'hit_rate': round(float(np.mean(hits)), 3),
+        'precision': round(float(np.mean(precisions)), 3),
+        'recall': round(float(np.mean(recalls)), 3),
+    }
+
+
+#each model below returns a recommend_fn(seen, k) -> list of movie_ids
+
+#baseline 1: random movies
+def random_model(movies, seed=42):
+    rng = np.random.default_rng(seed)
+    movie_ids = [movie.movie_id for movie in movies]
+
+    def recommend_fn(seen, k):
+        picks = rng.choice(movie_ids, size=k + len(seen), replace=False)
+        return [int(movie_id) for movie_id in picks if movie_id not in seen][:k]
+    return recommend_fn
+
+
+#baseline 2: the most liked movies in train, the same list for everyone
+def popularity_model(train):
+    most_liked = list(train[train['stars'] >= LIKED]['movie_id'].value_counts().index)
+
+    def recommend_fn(seen, k):
+        return [movie_id for movie_id in most_liked if movie_id not in seen][:k]
+    return recommend_fn
+
+
+#our recommender from api/recommender.py
+def content_model(movies):
+    index = build_index(movies)
+
+    def recommend_fn(seen, k):
+        return [movie['movie_id'] for movie in recommend_for_user(index, seen, k)]
+    return recommend_fn
+
+
+def main():
+    movies, ratings = load_data()
+    train, test = split_ratings(ratings)
+    print(f'{len(ratings)} ratings -> {len(train)} train, {len(test)} hidden test\n')
+
+    models = {
+        'random': random_model(movies),
+        'popularity': popularity_model(train),
+        'content (word counts)': content_model(movies),
+    }
+    print(f"{'model':<24}{'hit_rate@10':>13}{'precision@10':>14}{'recall@10':>11}")
+    for name, recommend_fn in models.items():
+        score = evaluate(recommend_fn, train, test)
+        print(f"{name:<24}{score['hit_rate']:>13}{score['precision']:>14}{score['recall']:>11}")
+    print(f"\n(scored on {score['users']} users)")
+
+
+if __name__ == '__main__':
+    main()

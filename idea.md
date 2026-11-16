@@ -2,6 +2,9 @@
 & "$env:USERPROFILE\.conda\envs\anaconda-2025.12-py3.13\python.exe" -m uvicorn api.main:app --reload
 & "$env:USERPROFILE\.conda\envs\anaconda-2025.12-py3.13\python.exe" -m streamlit run app.py
 
+git add Dockerfile .dockerignore docker-compose.yml requirements.txt api scripts
+git commit -m "Step 12: Docker Compose with Postgres, API and Streamlit"
+git push
 ### Overall
 
 Where you are now
