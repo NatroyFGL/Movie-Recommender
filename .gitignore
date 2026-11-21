@@ -2,10 +2,10 @@
 .env
 
 # Dataset (download it from Kaggle, see README)
-data/
+/data/
 
 # Files the notebook builds (similarity.pkl is too big for GitHub)
-model/
+/model/
 
 # Python and Jupyter leftovers
 __pycache__/

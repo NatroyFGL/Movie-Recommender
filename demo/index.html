@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movie Recommender</title>
+<meta name="description" content="Pick a movie and get five similar ones, with the words each pick matched on. A content-based recommender over 4,800 TMDB movies.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+/*
+VOICE: a confident portfolio demo, plain words, real numbers
+IDEA: a cinema lobby: framed posters hung on a velvet wall, the model's picks beside the film you chose
+PICTURE: the live picks as framed prints (typographic posters when no image), and a word barcode of two films
+COLOUR and TYPE: velvet red band, white ground, bulb yellow only on velvet; Big Shoulders Display + Instrument Sans
+LAYOUT: working demo first, then your picks, how it works, does it work, what's behind it
+*/
+:root{color-scheme:light dark;--bg:#fff;--ink:#1d1a20;--muted:#5f5763;--line:#e6dfe2;--soft:#f7f1f2;--field:#fff;
+--velvet:#8c1230;--red:#a3153a;--on:#fff;--on-muted:rgb(255 255 255 / .82);--bulb:#ffcf40;
+--text-2:var(--muted);--meter-bg:var(--line);--meter-fg:var(--red);--focus:var(--red)}
+@supports (color:light-dark(#000,#fff)){:root{--bg:light-dark(#fff,#151017);--ink:light-dark(#1d1a20,#f3eef0);
+--muted:light-dark(#5f5763,#b9aeb5);--line:light-dark(#e6dfe2,#342b39);--soft:light-dark(#f7f1f2,#1c161f);
+--field:light-dark(#fff,#241d28);--velvet:light-dark(#8c1230,#5c0c20);--red:light-dark(#a3153a,#ff8aa3)}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:12px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif;overflow-x:clip}
+h1,h2,h3,.ptitle,.brand{margin:0;font-family:'Big Shoulders Display','Arial Narrow',Impact,sans-serif;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(38px,5.2vw,54px);font-weight:800}
+h2{font-size:clamp(28px,3.2vw,36px);font-weight:800}
+h3{font-size:22px;font-weight:600}
+p{margin:0}
+a{color:inherit;text-underline-offset:3px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;z-index:50;padding:10px 14px;background:var(--bg);color:var(--ink);border-radius:8px}
+.skip:focus{top:12px}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding:clamp(44px,6vw,84px) max(5vw,16px)}
+.soft{background:var(--soft)}
+.sub{max-width:68ch;margin-top:10px;color:var(--muted);font-size:17px}
+.none{list-style:none;color:var(--text-2);font-size:15px;grid-column:1/-1}
+
+.velvet{background:var(--velvet);color:var(--on);--text-2:var(--on-muted);--meter-bg:rgb(255 255 255 / .22);--meter-fg:var(--bulb);--focus:var(--bulb)}
+.topnav{padding:12px max(5vw,16px) 0}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 24px}
+.brand{font-size:24px;font-weight:800;text-decoration:none;padding:8px 0}
+.nav{display:flex;flex-wrap:wrap;gap:0 20px}
+.nav a{display:inline-block;padding:10px 0;color:var(--on-muted);text-decoration:none;font-size:15px}
+.nav a:hover{color:var(--on);text-decoration:underline}
+.hero{padding:clamp(20px,3.5vw,44px) max(5vw,16px) clamp(44px,5vw,68px)}
+.lede{max-width:62ch;margin-top:12px;color:var(--on-muted);font-size:17px}
+.intro{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px clamp(28px,4vw,64px);align-items:end}
+.intro .combo{margin-top:0}
+
+.combo{position:relative;max-width:560px;margin-top:22px}
+.combo input{width:100%;height:52px;padding:0 16px 0 46px;border:2px solid var(--line);border-radius:12px;background:var(--field) no-repeat 16px 50%/20px;color:var(--ink);font-size:17px;
+background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23887d86' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m20 20-4.6-4.6'/%3E%3C/svg%3E")}
+.velvet .combo input{border-color:transparent;box-shadow:0 12px 30px -10px rgb(0 0 0 / .55)}
+.combo input::placeholder{color:#887d86}
+.combo input:focus-visible{outline-offset:0}
+[role=listbox]{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 6px);margin:0;padding:6px;list-style:none;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px -12px rgb(0 0 0 / .45);max-height:min(60vh,420px);overflow:auto}
+[role=option]{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:8px 12px;border-radius:8px;cursor:pointer}
+[role=option] small{color:var(--muted);font-size:14px;white-space:nowrap}
+[role=option][aria-selected=true]{background:var(--soft);box-shadow:inset 3px 0 0 var(--red)}
+[role=listbox] .none{padding:10px 12px;color:var(--muted)}
+.try{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;color:var(--text-2);font-size:15px}
+.chip{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:15px}
+.chip:hover{border-color:var(--red)}
+.velvet .chip{border-color:rgb(255 255 255 / .42);background:transparent;color:var(--on)}
+.velvet .chip:hover{background:rgb(255 255 255 / .12);border-color:var(--on)}
+
+.stage{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start;max-width:1240px;margin:clamp(28px,4vw,44px) auto 0}
+.picked .frame{max-width:280px}
+.ptitle{margin-top:16px;font-size:clamp(28px,3vw,34px);font-weight:800}
+.facts{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:8px;color:var(--text-2);font-size:15px}
+.plot{margin-top:10px;color:var(--text-2);font-size:15px;display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}
+.recs{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(12px,1.6vw,22px)}
+.rec{animation:deal .5s cubic-bezier(.2,.7,.2,1) both}
+.rec:nth-child(2){animation-delay:.05s}.rec:nth-child(3){animation-delay:.1s}.rec:nth-child(4){animation-delay:.15s}.rec:nth-child(5){animation-delay:.2s}.rec:nth-child(n+6){animation-delay:.25s}
+@keyframes deal{from{opacity:0;transform:translateY(14px) rotate(-1.5deg)}}
+.pick{display:block;width:100%;padding:0;border:0;background:none;text-align:left;border-radius:6px}
+.pick:hover .rtitle{text-decoration:underline}
+.rtitle{display:block;margin-top:10px;font-weight:600;font-size:15px;line-height:1.3}
+.ryear{display:block;color:var(--text-2);font-size:14px}
+.sim{display:flex;align-items:center;gap:8px;margin-top:6px;color:var(--text-2);font-size:14px;white-space:nowrap}
+.meter{flex:1;height:4px;border-radius:2px;background:var(--meter-bg)}
+.meter i{display:block;height:100%;border-radius:2px;background:var(--meter-fg)}
+.why{margin-top:6px;color:var(--text-2);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.why b{font-weight:600;color:var(--ink)}
+.velvet .why b{color:var(--on)}
+
+.frame{display:block;padding:5px;background:#fbf8f6;border-radius:3px;box-shadow:0 14px 28px -12px rgb(0 0 0 / .6)}
+.soft .frame{box-shadow:0 10px 22px -14px rgb(0 0 0 / .5),0 0 0 1px var(--line)}
+.poster{position:relative;display:flex;flex-direction:column;justify-content:space-between;aspect-ratio:2/3;overflow:hidden;padding:9% 9% 8%;container-type:inline-size;color:var(--gi);
+background-color:var(--g);background-image:var(--motif),linear-gradient(165deg,rgb(255 255 255 / .1),rgb(0 0 0 / .25))}
+.k0{--motif:radial-gradient(circle at var(--x) var(--y),rgb(255 255 255 / .17) 0 var(--r),transparent calc(var(--r) + .6%))}
+.k1{--motif:radial-gradient(circle at var(--x) var(--y),transparent 0 calc(var(--r) - 7%),rgb(255 255 255 / .2) calc(var(--r) - 7%) var(--r),transparent calc(var(--r) + .6%))}
+.k2{--motif:linear-gradient(180deg,transparent 0 var(--y),rgb(255 255 255 / .15) var(--y) calc(var(--y) + 16%),transparent calc(var(--y) + 16%))}
+.poster .pt{font-family:'Big Shoulders Display','Arial Narrow',Impact,sans-serif;font-weight:800;text-transform:uppercase;line-height:.9;font-size:var(--fs,18cqw);overflow-wrap:break-word;display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}
+.poster .pm{font-weight:600;font-size:max(10px,7.5cqw);line-height:1.25;opacity:.88}
+.poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.skel .poster{background:rgb(255 255 255 / .14)}
+.skel .frame{background:rgb(255 255 255 / .2)}
+
+.fy{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:clamp(28px,4vw,56px);margin-top:30px;align-items:start}
+.presets{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--muted);font-size:15px}
+.fy .combo{margin-top:16px}
+.rated{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.rated>li:not(.none){display:grid;grid-template-columns:48px minmax(0,1fr) 44px;gap:2px 12px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.rated .frame{grid-row:span 2;padding:3px;align-self:start}
+.rt{font-weight:600;font-size:15px;line-height:1.3}
+.rt small{color:var(--muted);font-weight:400;font-size:14px}
+.remove{width:44px;height:44px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:22px;line-height:1}
+.remove:hover{color:var(--ink);background:var(--soft)}
+.stars{grid-column:2/4;display:flex;flex-wrap:wrap;align-items:center}
+.star{width:40px;height:44px;padding:0;border:0;background:none;color:var(--line);font-size:24px;line-height:1}
+.star.on{color:var(--red)}
+.effect{margin-left:8px;color:var(--muted);font-size:13px;white-space:nowrap}
+.fy-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px}
+.fy-head p{color:var(--muted);font-size:14px}
+.fy .recs{grid-template-columns:repeat(4,minmax(0,1fr))}
+
+.steps{list-style:none;counter-reset:step;margin:30px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(22px,3vw,44px)}
+.steps li{counter-increment:step}
+.steps li::before{content:counter(step);display:block;margin-bottom:8px;font:800 46px/1 'Big Shoulders Display','Arial Narrow',sans-serif;color:var(--red)}
+.steps p{margin-top:8px;color:var(--muted)}
+.steps code{font-size:14px;padding:1px 5px;border-radius:4px;background:var(--soft)}
+.barcode{margin:40px 0 0;padding:clamp(18px,3vw,30px);border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.barcode figcaption{max-width:72ch;font-size:17px;font-weight:500}
+.strip-label{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin-top:20px;font-size:14px}
+.strip-label span{color:var(--muted)}
+.strip{display:block;width:100%;height:44px;margin-top:6px;color:var(--muted)}
+.strip .base{fill:var(--line)}.strip .tick{fill:var(--muted)}.strip .hit{fill:var(--red)}
+.axis{display:flex;justify-content:space-between;margin-top:4px;color:var(--muted);font-size:13px}
+.words{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}
+.word{padding:4px 11px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:14px}
+.word.hit{border-color:var(--red);background:var(--red);color:var(--bg)}
+.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 40px;margin-top:28px;color:var(--muted)}
+.notes b{color:var(--ink)}
+
+.bars{display:grid;gap:12px;max-width:820px;margin-top:30px}
+.brow{position:relative;display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr) 64px;align-items:center;gap:14px;padding:4px 0;border-radius:6px}
+.blabel{font-weight:600;font-size:15px}
+.btrack{height:28px;border-left:1px solid var(--muted)}
+.bfill{display:block;height:100%;min-width:3px;border-radius:0 4px 4px 0;background:var(--muted)}
+.brow.me .bfill{background:var(--red)}
+.bval{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.brow:hover::after,.brow:focus-visible::after{content:attr(data-tip);position:absolute;right:0;bottom:calc(100% + 4px);z-index:5;padding:6px 10px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:13px;white-space:nowrap}
+.scale{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr) 64px;gap:14px;max-width:820px;color:var(--muted);font-size:13px}
+.scale span:nth-child(2){display:flex;justify-content:space-between}
+.table-wrap{max-width:820px;margin-top:28px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--muted);font-weight:500}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.takeaway{max-width:70ch;margin-top:24px;font-size:17px}
+
+.stack{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:26px 44px;margin:30px 0 0}
+.stack dt{font:800 24px/1.1 'Big Shoulders Display','Arial Narrow',sans-serif}
+.stack dd{margin:6px 0 0;color:var(--muted)}
+.stack code{font-size:14px;overflow-wrap:anywhere}
+.foot{padding:36px max(5vw,16px) 44px;font-size:15px}
+.foot .wrap{display:grid;gap:8px}
+.foot p:last-child{color:var(--on-muted);font-size:14px}
+.error{max-width:60ch;padding:18px 20px;border-radius:12px;background:rgb(0 0 0 / .25)}
+
+@media (max-width:1080px){
+  .stage{grid-template-columns:minmax(0,1fr)}
+  .picked{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:0 24px;align-items:start}
+  .picked .ptitle{margin-top:0}
+  .fy{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:800px){
+  .steps,.notes{grid-template-columns:minmax(0,1fr)}
+  .fy .recs{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:1080px){.intro{grid-template-columns:minmax(0,1fr)}.intro .combo{margin-top:4px}}
+@media (max-width:600px){
+  .bar{display:grid;gap:0}
+  .nav,.try{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * max(5vw,16px));padding-inline:max(5vw,16px)}
+  .nav{gap:0 18px}.nav a,.try .chip{flex:none}
+  .picked{grid-template-columns:minmax(0,120px) minmax(0,1fr);gap:0 16px}
+  .ptitle{font-size:26px}
+  .plot{-webkit-line-clamp:5}
+  .recs,.fy .recs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:44%;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 12px;margin-inline:-2px}
+  .rec{scroll-snap-align:start}
+  .brow,.scale{grid-template-columns:minmax(0,1fr) 56px;gap:6px 10px}
+  .blabel{grid-column:1/-1}
+  .scale span:first-child{display:none}
+  .brow:hover::after,.brow:focus-visible::after{white-space:normal;left:0}
+}
+@media (prefers-reduced-motion:reduce){.rec{animation:none}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<a class="skip" href="#stage">Skip to the demo</a>
+<div class="velvet">
+  <nav class="topnav" id="top" aria-label="Sections">
+    <div class="wrap bar">
+      <a class="brand" href="#top">Movie Recommender</a>
+      <div class="nav">
+        <a href="#for-you">Your picks</a>
+        <a href="#how">How it works</a>
+        <a href="#evaluation">Does it work?</a>
+        <a href="https://github.com/NatroyFGL/Movie-Recommender">Code on GitHub</a>
+      </div>
+    </div>
+  </nav>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="wrap intro">
+        <div>
+          <h1 id="title">Pick a movie. Get five more like it.</h1>
+          <p class="lede">A content-based recommender over 4,800 movies. It compares plots, genres, keywords, cast and director, then shows the words each pick matched on.</p>
+        </div>
+        <div>
+        <div class="combo">
+          <label class="sr" for="find-similar">Search for a movie</label>
+          <input id="find-similar" type="search" placeholder="Search 4,800 movies, e.g. batman" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="find-similar-list" disabled>
+          <ul id="find-similar-list" role="listbox" aria-label="Matching movies" hidden></ul>
+        </div>
+        <p class="try" id="try">Try
+          <button class="chip" type="button" data-id="862">Toy Story</button>
+          <button class="chip" type="button" data-id="329">Jurassic Park</button>
+          <button class="chip" type="button" data-id="603">The Matrix</button>
+          <button class="chip" type="button" data-id="348">Alien</button>
+          <button class="chip" type="button" data-id="1726">Iron Man</button>
+          <button class="chip" type="button" data-id="70160">The Hunger Games</button>
+        </p>
+        </div>
+      </div>
+      <div class="stage" id="stage" aria-live="polite">
+        <article class="picked skel" id="picked"><span class="frame"><span class="poster"></span></span><p class="ptitle">Loading 4,800 movies</p></article>
+        <div>
+          <h2 id="recs-title">Movies like your pick</h2>
+          <ol class="recs" id="recs">
+            <li class="skel"><span class="frame"><span class="poster"></span></span></li><li class="skel"><span class="frame"><span class="poster"></span></span></li><li class="skel"><span class="frame"><span class="poster"></span></span></li><li class="skel"><span class="frame"><span class="poster"></span></span></li><li class="skel"><span class="frame"><span class="poster"></span></span></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<section class="band soft" id="for-you" aria-labelledby="fy-title">
+  <div class="wrap">
+    <h2 id="fy-title">Your picks</h2>
+    <p class="sub">Rate movies you have seen. 4 or 5 stars pull in movies made of the same words, 1 or 2 stars push them away, 3 stars changes nothing.</p>
+    <div class="fy">
+      <div>
+        <p class="presets" id="presets">Start from
+          <button class="chip" type="button" data-preset="0">Superhero fan</button>
+          <button class="chip" type="button" data-preset="1">Space explorer</button>
+          <button class="chip" type="button" data-preset="2">Family animation</button>
+          <button class="chip" type="button" data-preset="3">Horror night</button>
+          <button class="chip" type="button" data-clear>Clear</button>
+        </p>
+        <div class="combo">
+          <label class="sr" for="find-rate">Add a movie to rate</label>
+          <input id="find-rate" type="search" placeholder="Add a movie you've seen" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="find-rate-list" disabled>
+          <ul id="find-rate-list" role="listbox" aria-label="Matching movies" hidden></ul>
+        </div>
+        <ul class="rated" id="rated" aria-label="Your ratings"></ul>
+      </div>
+      <div aria-live="polite">
+        <div class="fy-head"><h3>Picked for you</h3><p id="fy-based"></p></div>
+        <ol class="recs" id="fy-picks"></ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="how" aria-labelledby="how-title">
+  <div class="wrap">
+    <h2 id="how-title">How it works</h2>
+    <ol class="steps">
+      <li><h3>Describe each movie in words</h3><p>The plot summary, genres, keywords, top three actors and director are joined into one block of text. Names are squashed into single words, so Christian Bale becomes <code>christianbale</code>.</p></li>
+      <li><h3>Count the words</h3><p>The 5,000 most common words (minus filler like "the") become columns. Each movie is a row of 5,000 counts, almost all zero: a movie uses 28 of them on average.</p></li>
+      <li><h3>Compare the rows</h3><p>Rows are scaled to the same length, so long plots don't win by being long. Similarity is how much two rows overlap, from 0 (no shared words) to 1 (the same words in the same mix). The five biggest overlaps are the picks.</p></li>
+    </ol>
+    <figure class="barcode" id="barcode">
+      <figcaption id="barcode-caption">Each mark is one word a movie uses, placed along the 5,000-word vocabulary.</figcaption>
+      <p class="strip-label"><b id="strip-a-name"></b><span id="strip-a-count"></span></p>
+      <svg class="strip" id="strip-a" role="img" aria-labelledby="strip-a-name"></svg>
+      <p class="strip-label"><b id="strip-b-name"></b><span id="strip-b-count"></span></p>
+      <svg class="strip" id="strip-b" role="img" aria-labelledby="strip-b-name"></svg>
+      <p class="axis"><span>Words from a</span><span>to z</span></p>
+      <div class="words" id="shared-words" aria-label="Shared words"></div>
+    </figure>
+    <div class="notes">
+      <p><b>Your picks use the same rows.</b> The rows of the movies you rated are added together first, weighted by stars: 5 stars counts +2, 4 stars +1, 3 stars 0, 2 stars −1 and 1 star −2. Movies that overlap most with that blend come out on top.</p>
+      <p><b>Scores are worked out when you ask.</b> The first version stored a 184 MB table holding a score for every pair of movies. Now only each movie's words are kept, and the scores for one request take a single pass over 4,800 rows.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band soft" id="evaluation" aria-labelledby="eval-title">
+  <div class="wrap">
+    <h2 id="eval-title">Does it predict what people actually like?</h2>
+    <p class="sub">Tested on <span data-eval="users">601</span> MovieLens users and <span data-eval="ratings">70,195</span> real ratings. For every user, 20% of their ratings were hidden; each method then picked 10 movies using the rest. A hit means at least one of the 10 was a hidden movie the user rated 4 or 5 stars.</p>
+    <div class="bars" id="bars" role="list" aria-label="Share of users with a hit in their top 10"></div>
+    <p class="scale" aria-hidden="true"><span></span><span><span>0%</span><span>50%</span><span>100%</span></span><span></span></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th class="num">Hit rate @10</th><th class="num">Precision @10</th><th class="num">Recall @10</th></tr></thead>
+        <tbody id="eval-rows"></tbody>
+      </table>
+    </div>
+    <p class="takeaway" id="takeaway"></p>
+  </div>
+</section>
+
+<section class="band" id="behind" aria-labelledby="behind-title">
+  <div class="wrap">
+    <h2 id="behind-title">What's behind it</h2>
+    <dl class="stack">
+      <div><dt>FastAPI service</dt><dd>Endpoints for searching and paging movies, movie details, similar movies, creating, editing and deleting movies, users, star ratings and personal picks, with Pydantic response models.</dd></div>
+      <div><dt>Database</dt><dd>SQLModel tables for movies, users and ratings. SQLite on a laptop, Postgres when it runs in Docker Compose next to the API and the Streamlit front end.</dd></div>
+      <div><dt>Data</dt><dd>The TMDB 5000 dataset from Kaggle, cleaned to 4,800 movies, plus MovieLens ratings matched to TMDB ids through <code>links.csv</code>.</dd></div>
+      <div><dt>Model</dt><dd>scikit-learn's CountVectorizer over 5,000 words, with cosine similarity worked out per request instead of a precomputed table.</dd></div>
+      <div><dt>Testing</dt><dd>pytest with FastAPI's TestClient against a throwaway database, and an evaluation script that compares the model with random and popularity baselines.</dd></div>
+      <div><dt>This page</dt><dd>A static build of the same model, exported by <code>scripts/export_demo.py</code> and run in your browser. Its rankings match the API's for all 4,800 movies.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<footer class="velvet foot">
+  <div class="wrap">
+    <p>Built by Viet Quang Vu. <a href="https://github.com/NatroyFGL/Movie-Recommender">Read the code on GitHub</a></p>
+    <p>Movie data from the TMDB 5000 dataset on Kaggle and MovieLens by GroupLens. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+  </div>
+</footer>
+<noscript><p style="padding:16px">This demo needs JavaScript to run the recommender in your browser.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

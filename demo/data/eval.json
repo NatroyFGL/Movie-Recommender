@@ -1,0 +1,33 @@
+{
+  "k": 10,
+  "liked_stars": 4,
+  "ratings": 70195,
+  "train": 56155,
+  "test": 14040,
+  "users": 601,
+  "movies": 4800,
+  "nonzero_counts": 133691,
+  "results": [
+    {
+      "model": "Random",
+      "users": 601,
+      "hit_rate": 0.04,
+      "precision": 0.004,
+      "recall": 0.001
+    },
+    {
+      "model": "Most popular",
+      "users": 601,
+      "hit_rate": 0.576,
+      "precision": 0.134,
+      "recall": 0.113
+    },
+    {
+      "model": "This model (word counts)",
+      "users": 601,
+      "hit_rate": 0.067,
+      "precision": 0.008,
+      "recall": 0.013
+    }
+  ]
+}

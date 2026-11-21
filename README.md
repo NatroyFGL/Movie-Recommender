@@ -2,6 +2,10 @@
 
 This is a simple movie recommender. You pick a movie you like, and it shows you 5 similar movies along with their posters.
 
+### Live demo
+
+The `demo/` folder is a web version you can open in any browser: pick a movie and get 5 similar ones with the words they matched on, rate movies for personal picks, and see how the model scores against random and popularity baselines. It runs the same model as the API, exported by `scripts/export_demo.py`. See `demo/README.md` to deploy it on Vercel or rebuild it.
+
 ### How it works
 
 The recommendations are based on the TMDB 5000 Movies dataset from Kaggle. For each movie, the notebook combines its overview, genres, keywords, top 3 cast members and director into one block of text. It then turns that text into word counts and measures how similar every movie is to every other movie using cosine similarity. When you choose a movie, the app returns the 5 movies with the highest similarity score. Posters are loaded from the TMDB website.
@@ -21,6 +25,8 @@ PK = primary key, FK = foreign key, U = unique
 Files
 
 app.py - the Streamlit web app.
+demo/ - the live web demo (static page + a small Vercel function for posters).
+scripts/export_demo.py - exports the model from the database for the web demo.
 notebooks/main.ipynb - the notebook that cleans the data and builds the model.
 data/ - the dataset CSV files (not uploaded to GitHub).
 model/ - the files the notebook builds (not uploaded to GitHub).
