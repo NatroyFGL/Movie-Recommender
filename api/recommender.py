@@ -1,11 +1,18 @@
 import numpy as np
-from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
 from sklearn.preprocessing import normalize
 
 
+#'tfidf' (default): rare words count more, common words less. 'counts': plain word counts (the old way)
+def make_vectorizer(method):
+    if method == 'counts':
+        return CountVectorizer(max_features=5000, stop_words='english')
+    return TfidfVectorizer(stop_words='english')
+
+
 #turn every movie's tags into a vector, once. replaces the old 184 MB similarity.pkl
-def build_index(movies):
-    vectorizer = CountVectorizer(max_features=5000, stop_words='english')
+def build_index(movies, method='tfidf'):
+    vectorizer = make_vectorizer(method)
     vectors = normalize(vectorizer.fit_transform([movie.tags for movie in movies]))
     return {
         'movie_ids': [movie.movie_id for movie in movies],

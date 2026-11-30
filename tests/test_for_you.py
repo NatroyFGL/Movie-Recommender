@@ -33,9 +33,9 @@ def test_rated_movies_are_not_recommended(client):
 
 def test_two_loved_movies_mix_both(client):
     user_id = make_user_with_ratings(client, 'mixer', {272: 5, 19995: 5})
-    data = client.get(f'/users/{user_id}/for-you', params={'k': 5}).json()
-    assert titles(data)[0] == 'The Dark Knight'
-    assert 'Batman v Superman: Dawn of Justice' in titles(data)
+    data = client.get(f'/users/{user_id}/for-you', params={'k': 10}).json()
+    assert titles(data)[0] == 'The Dark Knight'          #from Batman Begins
+    assert 'Battle: Los Angeles' in titles(data)         #from Avatar
 
 
 def test_only_dislikes_gives_empty_list(client):

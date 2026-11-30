@@ -70,8 +70,8 @@ def popularity_model(train):
 
 
 #our recommender from api/recommender.py
-def content_model(movies):
-    index = build_index(movies)
+def content_model(movies, method='tfidf'):
+    index = build_index(movies, method)
 
     def recommend_fn(seen, k):
         return [movie['movie_id'] for movie in recommend_for_user(index, seen, k)]
@@ -86,7 +86,8 @@ def main():
     models = {
         'random': random_model(movies),
         'popularity': popularity_model(train),
-        'content (word counts)': content_model(movies),
+        'content (word counts)': content_model(movies, 'counts'),
+        'content (tf-idf)': content_model(movies, 'tfidf'),
     }
     print(f"{'model':<24}{'hit_rate@10':>13}{'precision@10':>14}{'recall@10':>11}")
     for name, recommend_fn in models.items():
