@@ -3,7 +3,7 @@ import pandas as pd
 from sqlmodel import Session, select
 
 from api.database import Movie, Rating, engine
-from api.recommender import build_index, recommend_for_user
+from api.recommender import build_cf_index, build_index, recommend_for_user
 
 K = 10
 LIKED = 4   #4-5 stars counts as "liked"
@@ -78,6 +78,15 @@ def content_model(movies, method='tfidf'):
     return recommend_fn
 
 
+#collaborative filtering, learned from train ONLY (it must never see the hidden test ratings)
+def cf_model(movies, train):
+    index = build_cf_index(movies, train)
+
+    def recommend_fn(seen, k):
+        return [movie['movie_id'] for movie in recommend_for_user(index, seen, k)]
+    return recommend_fn
+
+
 def main():
     movies, ratings = load_data()
     train, test = split_ratings(ratings)
@@ -88,6 +97,7 @@ def main():
         'popularity': popularity_model(train),
         'content (word counts)': content_model(movies, 'counts'),
         'content (tf-idf)': content_model(movies, 'tfidf'),
+        'collaborative (svd)': cf_model(movies, train),
     }
     print(f"{'model':<24}{'hit_rate@10':>13}{'precision@10':>14}{'recall@10':>11}")
     for name, recommend_fn in models.items():

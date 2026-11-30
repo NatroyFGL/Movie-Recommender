@@ -1,6 +1,17 @@
 import numpy as np
+from scipy.sparse import csr_matrix
+from sklearn.decomposition import TruncatedSVD
 from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
 from sklearn.preprocessing import normalize
+
+
+#the lookups every index needs: position -> id/title, and id -> position
+def movie_lookup(movies):
+    return {
+        'movie_ids': [movie.movie_id for movie in movies],
+        'titles': [movie.title for movie in movies],
+        'positions': {movie.movie_id: position for position, movie in enumerate(movies)},
+    }
 
 
 #'tfidf' (default): rare words count more, common words less. 'counts': plain word counts (the old way)
@@ -10,16 +21,27 @@ def make_vectorizer(method):
     return TfidfVectorizer(stop_words='english')
 
 
-#turn every movie's tags into a vector, once. replaces the old 184 MB similarity.pkl
+#CONTENT: a vector for every movie from the words in its tags
 def build_index(movies, method='tfidf'):
     vectorizer = make_vectorizer(method)
     vectors = normalize(vectorizer.fit_transform([movie.tags for movie in movies]))
-    return {
-        'movie_ids': [movie.movie_id for movie in movies],
-        'titles': [movie.title for movie in movies],
-        'positions': {movie.movie_id: position for position, movie in enumerate(movies)},
-        'vectors': vectors,
-    }
+    return {**movie_lookup(movies), 'vectors': vectors}
+
+
+#COLLABORATIVE: a vector for every movie learned from WHO rated WHAT (tags are not used at all)
+#ratings = a table with user_id, movie_id, stars
+def build_cf_index(movies, ratings, n_factors=50):
+    lookup = movie_lookup(movies)
+    ratings = ratings[ratings['movie_id'].isin(lookup['positions'])]
+    user_rows = {user_id: row for row, user_id in enumerate(ratings['user_id'].unique())}
+
+    #rows = users, columns = movies, values = stars (most cells are empty)
+    matrix = csr_matrix(
+        (ratings['stars'].astype(float), (ratings['user_id'].map(user_rows), ratings['movie_id'].map(lookup['positions']))),
+        shape=(len(user_rows), len(movies)),
+    )
+    svd = TruncatedSVD(n_components=n_factors, random_state=42).fit(matrix)
+    return {**lookup, 'vectors': svd.components_.T}
 
 
 #weights says how much each movie counts. returns one match score per movie
