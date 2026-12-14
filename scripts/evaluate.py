@@ -3,7 +3,7 @@ import pandas as pd
 from sqlmodel import Session, select
 
 from api.database import Movie, Rating, engine
-from api.recommender import build_cf_index, build_index, recommend_for_user
+from api.recommender import build_cf_index, build_index, recommend_for_user, recommend_hybrid
 
 K = 10
 LIKED = 4   #4-5 stars counts as "liked"
@@ -87,6 +87,21 @@ def cf_model(movies, train):
     return recommend_fn
 
 
+#hybrid: 80% collaborative + 20% content (what the API's /for-you uses)
+def hybrid_model(movies, train):
+    content_index = build_index(movies)
+    cf_index = build_cf_index(movies, train)
+
+    def recommend_fn(seen, k):
+        return [movie['movie_id'] for movie in recommend_hybrid(content_index, cf_index, seen, k)]
+    return recommend_fn
+
+
+#cold start exam: pretend every user is new and has only told us 3 movies they like
+def new_user_train(train, likes=3):
+    return train[train['stars'] >= LIKED].groupby('user_id').head(likes)
+
+
 def main():
     movies, ratings = load_data()
     train, test = split_ratings(ratings)
@@ -98,12 +113,19 @@ def main():
         'content (word counts)': content_model(movies, 'counts'),
         'content (tf-idf)': content_model(movies, 'tfidf'),
         'collaborative (svd)': cf_model(movies, train),
+        'hybrid (80/20)': hybrid_model(movies, train),
     }
-    print(f"{'model':<24}{'hit_rate@10':>13}{'precision@10':>14}{'recall@10':>11}")
-    for name, recommend_fn in models.items():
-        score = evaluate(recommend_fn, train, test)
-        print(f"{name:<24}{score['hit_rate']:>13}{score['precision']:>14}{score['recall']:>11}")
-    print(f"\n(scored on {score['users']} users)")
+    exams = {
+        'ALL USERS': train,
+        'NEW USERS (only 3 likes each)': new_user_train(train),
+    }
+    for exam_name, exam_train in exams.items():
+        print(exam_name)
+        print(f"{'model':<24}{'hit_rate@10':>13}{'precision@10':>14}{'recall@10':>11}")
+        for name, recommend_fn in models.items():
+            score = evaluate(recommend_fn, exam_train, test)
+            print(f"{name:<24}{score['hit_rate']:>13}{score['precision']:>14}{score['recall']:>11}")
+        print(f"(scored on {score['users']} users)\n")
 
 
 if __name__ == '__main__':

@@ -1,4 +1,6 @@
 from contextlib import asynccontextmanager
+
+import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
 from sqlmodel import Field, Session, SQLModel, col, delete, select
@@ -6,34 +8,47 @@ from sqlmodel import Field, Session, SQLModel, col, delete, select
 
 from api.database import Movie, Rating, create_tables, get_session
 from api.posters import get_poster
-from api.recommender import build_index, recommend, recommend_for_user
+from api.recommender import build_cf_index, build_index, recommend, recommend_hybrid
 from api import users
 from api.users import find_user
 
 data = {}
+
+#collaborative filtering needs enough people's ratings to learn patterns. below this, use content only
+MIN_RATINGS_FOR_CF = 1000
 
 #server start -> create tables, index is built on the first request -> yield(...) -> clean up when server stops
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_tables()
     data['index'] = None
+    data['cf_index'] = None
     yield
     data.clear()
 
 app = FastAPI(title='Movie Recommender API', lifespan=lifespan) # creates app
 app.include_router(users.router) # adds all the /users endpoints from api/users.py
 
-#build the vector index from the database the first time it's needed, then reuse it
+#all ratings as a table: user_id, movie_id, stars
+def ratings_table(session):
+    rows = session.exec(select(Rating.user_id, Rating.movie_id, Rating.stars)).all()
+    return pd.DataFrame(rows, columns=['user_id', 'movie_id', 'stars'])
+
+#build both indexes from the database the first time they're needed, then reuse them
+#content: from tags. collaborative: from ratings (only if there are enough of them)
 def get_index(session: Session = Depends(get_session)):
     if data['index'] is None:
         movies = session.exec(select(Movie).order_by(Movie.id)).all()
         data['index'] = build_index(movies)
-        print('Built index for', len(movies), 'movies')
+        ratings = ratings_table(session)
+        data['cf_index'] = build_cf_index(movies, ratings) if len(ratings) >= MIN_RATINGS_FOR_CF else None
+        print('Built index for', len(movies), 'movies, collaborative:', data['cf_index'] is not None)
     return data['index']
 
-#throw the index away after movies change, so the next request rebuilds it
+#throw the indexes away after movies change, so the next request rebuilds them
 def reset_index():
     data['index'] = None
+    data['cf_index'] = None
 
 #shapes of the request body for creating / updating a movie
 class MovieCreate(SQLModel):
@@ -54,7 +69,8 @@ def find_movie(session, movie_id):
 
 @app.get('/health') #endpoint ensuring server running
 def health(index = Depends(get_index)):
-    return {'status': 'ok', 'movies_loaded': len(index['movie_ids'])}
+    model = 'hybrid' if data['cf_index'] is not None else 'content'
+    return {'status': 'ok', 'movies_loaded': len(index['movie_ids']), 'for_you_model': model}
 
 #search and list movies w some constraint (now reads from the database)
 @app.get('/movies')
@@ -149,7 +165,7 @@ class ForYouResponse(BaseModel):
     based_on: int
     recommendations: list[Recommendation]
 
-#personal recommendations from everything the user rated
+#personal recommendations from everything the user rated (hybrid: collaborative + content)
 @app.get('/users/{user_id}/for-you', response_model=ForYouResponse)
 def for_you(
     user_id: int,
@@ -161,7 +177,7 @@ def for_you(
     ratings = session.exec(select(Rating).where(Rating.user_id == user_id)).all()
     stars_by_movie = {rating.movie_id: rating.stars for rating in ratings}
 
-    results = recommend_for_user(index, stars_by_movie, k)
+    results = recommend_hybrid(index, data['cf_index'], stars_by_movie, k)
     for movie_result in results:
         movie_result['poster'] = get_poster(movie_result['movie_id'])
     return {'user_id': user_id, 'username': user.username, 'based_on': len(stars_by_movie), 'recommendations': results}

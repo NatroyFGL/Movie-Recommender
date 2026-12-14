@@ -6,7 +6,7 @@ from tests.conftest import FAKE_POSTER
 def test_health(client):
     response = client.get('/health')
     assert response.status_code == 200
-    assert response.json() == {'status': 'ok', 'movies_loaded': 4800}
+    assert response.json() == {'status': 'ok', 'movies_loaded': 4800, 'for_you_model': 'content'}
 
 
 def test_list_movies_default(client):

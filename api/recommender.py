@@ -75,8 +75,8 @@ def recommend(index, movie_id, k):
     return top_k(index, match_scores(index, weights), [position], k)
 
 
-#personal recommendations: liked movies (4-5 stars) pull, disliked ones (1-2 stars) push
-def recommend_for_user(index, stars_by_movie, k):
+#a user's ratings as weights: liked movies (4-5 stars) pull, disliked ones (1-2 stars) push
+def user_weights(index, stars_by_movie):
     weights = np.zeros(len(index['movie_ids']))
     rated = []
     for movie_id, stars in stars_by_movie.items():
@@ -84,4 +84,29 @@ def recommend_for_user(index, stars_by_movie, k):
             position = index['positions'][movie_id]
             weights[position] = stars - 3
             rated.append(position)
+    return weights, rated
+
+
+#personal recommendations from ONE model (content or collaborative)
+def recommend_for_user(index, stars_by_movie, k):
+    weights, rated = user_weights(index, stars_by_movie)
     return top_k(index, match_scores(index, weights), rated, k)
+
+
+#shrink scores so the best one is 1. the two models score on very different scales
+def scaled(scores):
+    top = scores.max()
+    return scores / top if top > 0 else scores
+
+
+#HYBRID: 80% collaborative + 20% content. both indexes must be built from the same movie list
+#with no collaborative index (not enough ratings yet), it is just the content model
+def recommend_hybrid(content_index, cf_index, stars_by_movie, k, cf_share=0.8):
+    if cf_index is None:
+        return recommend_for_user(content_index, stars_by_movie, k)
+
+    weights, rated = user_weights(content_index, stars_by_movie)
+    content_scores = scaled(match_scores(content_index, weights))
+    cf_scores = scaled(match_scores(cf_index, weights))
+    blended = cf_share * cf_scores + (1 - cf_share) * content_scores
+    return top_k(content_index, blended, rated, k)
