@@ -1,3 +1,4 @@
+import mlflow
 import numpy as np
 import pandas as pd
 from sqlmodel import Session, select
@@ -7,6 +8,10 @@ from api.recommender import build_cf_index, build_index, recommend_for_user, rec
 
 K = 10
 LIKED = 4   #4-5 stars counts as "liked"
+
+#MLflow saves every run into this small database file
+TRACKING_URI = 'sqlite:///mlflow.db'
+EXPERIMENT = 'movie-recommender'
 
 
 #all movies + all ratings from the database
@@ -79,21 +84,21 @@ def content_model(movies, method='tfidf'):
 
 
 #collaborative filtering, learned from train ONLY (it must never see the hidden test ratings)
-def cf_model(movies, train):
-    index = build_cf_index(movies, train)
+def cf_model(movies, train, n_factors=50):
+    index = build_cf_index(movies, train, n_factors)
 
     def recommend_fn(seen, k):
         return [movie['movie_id'] for movie in recommend_for_user(index, seen, k)]
     return recommend_fn
 
 
-#hybrid: 80% collaborative + 20% content (what the API's /for-you uses)
-def hybrid_model(movies, train):
+#hybrid: collaborative + content (what the API's /for-you uses, with cf_share=0.8)
+def hybrid_model(movies, train, n_factors=50, cf_share=0.8):
     content_index = build_index(movies)
-    cf_index = build_cf_index(movies, train)
+    cf_index = build_cf_index(movies, train, n_factors)
 
     def recommend_fn(seen, k):
-        return [movie['movie_id'] for movie in recommend_hybrid(content_index, cf_index, seen, k)]
+        return [movie['movie_id'] for movie in recommend_hybrid(content_index, cf_index, seen, k, cf_share)]
     return recommend_fn
 
 
@@ -102,18 +107,36 @@ def new_user_train(train, likes=3):
     return train[train['stars'] >= LIKED].groupby('user_id').head(likes)
 
 
+#save one result to MLflow: the settings used (params) and the scores (metrics)
+def log_run(run_name, params, score):
+    with mlflow.start_run(run_name=run_name):
+        mlflow.log_params(params)
+        mlflow.log_metrics({
+            'hit_rate_at_10': score['hit_rate'],
+            'precision_at_10': score['precision'],
+            'recall_at_10': score['recall'],
+        })
+
+
+def start_mlflow():
+    mlflow.set_tracking_uri(TRACKING_URI)
+    mlflow.set_experiment(EXPERIMENT)
+
+
 def main():
+    start_mlflow()
     movies, ratings = load_data()
     train, test = split_ratings(ratings)
     print(f'{len(ratings)} ratings -> {len(train)} train, {len(test)} hidden test\n')
 
+    #name: (settings to record, model)
     models = {
-        'random': random_model(movies),
-        'popularity': popularity_model(train),
-        'content (word counts)': content_model(movies, 'counts'),
-        'content (tf-idf)': content_model(movies, 'tfidf'),
-        'collaborative (svd)': cf_model(movies, train),
-        'hybrid (80/20)': hybrid_model(movies, train),
+        'random': ({}, random_model(movies)),
+        'popularity': ({}, popularity_model(train)),
+        'content (word counts)': ({'method': 'counts'}, content_model(movies, 'counts')),
+        'content (tf-idf)': ({'method': 'tfidf'}, content_model(movies, 'tfidf')),
+        'collaborative (svd)': ({'n_factors': 50}, cf_model(movies, train)),
+        'hybrid (80/20)': ({'n_factors': 50, 'cf_share': 0.8}, hybrid_model(movies, train)),
     }
     exams = {
         'ALL USERS': train,
@@ -122,10 +145,12 @@ def main():
     for exam_name, exam_train in exams.items():
         print(exam_name)
         print(f"{'model':<24}{'hit_rate@10':>13}{'precision@10':>14}{'recall@10':>11}")
-        for name, recommend_fn in models.items():
+        for name, (params, recommend_fn) in models.items():
             score = evaluate(recommend_fn, exam_train, test)
             print(f"{name:<24}{score['hit_rate']:>13}{score['precision']:>14}{score['recall']:>11}")
+            log_run(name, {'model': name, 'exam': exam_name, 'k': K, 'seed': 42, **params}, score)
         print(f"(scored on {score['users']} users)\n")
+    print(f'Logged to MLflow. See the dashboard with:  mlflow ui --backend-store-uri {TRACKING_URI}')
 
 
 if __name__ == '__main__':

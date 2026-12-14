@@ -16,3 +16,7 @@ __pycache__/
 
 # Database file (rebuild it with: python -m scripts.seed_db)
 *.db
+
+# MLflow experiment results (mlflow.db is covered by *.db above)
+mlruns/
+mlartifacts/
