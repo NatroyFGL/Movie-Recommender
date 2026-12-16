@@ -10,14 +10,14 @@ Each model was tested on 601 users from MovieLens. 20% of every user's ratings w
 
 | Model | Hit rate@10 | Precision@10 | Recall@10 |
 |---|---|---|---|
-| Random | 0.040 | 0.004 | 0.001 |
-| Most popular movies | 0.577 | 0.135 | 0.113 |
-| Content, word counts | 0.068 | 0.008 | 0.013 |
-| Content, TF-IDF | 0.313 | 0.047 | 0.046 |
-| Collaborative filtering (SVD) | **0.755** | 0.207 | 0.219 |
-| **Hybrid (used by the API)** | 0.752 | **0.215** | **0.226** |
+| [Random](#random) | 0.040 | 0.004 | 0.001 |
+| [Most popular movies](#most-popular-movies) | 0.577 | 0.135 | 0.113 |
+| [Content, word counts](#content-word-counts) | 0.068 | 0.008 | 0.013 |
+| [Content, TF-IDF](#content-tf-idf) | 0.313 | 0.047 | 0.046 |
+| [Collaborative filtering (SVD)](#collaborative-filtering-svd) | **0.755** | 0.207 | 0.219 |
+| [**Hybrid (used by the API)**](#hybrid) | 0.752 | **0.215** | **0.226** |
 
-Hit rate@10 is the share of users who got at least one hidden movie they liked in their top 10. The hybrid scores about the same as collaborative filtering, but it can also recommend movies nobody has rated yet.
+Hit rate@10 is the share of users who got at least one hidden movie they liked in their top 10. Click a model to see how it works and what its score means.
 
 ## System structure
 
@@ -62,9 +62,31 @@ A user can rate many movies, but each movie only once. Rating it again changes t
 
 ## How the recommendations work
 
-- **Content model:** each movie's plot, genres, keywords, top 3 cast members and director become one block of text. TF-IDF turns that text into numbers, and rare words count more than common ones. This model finds similar movies.
-- **Collaborative model:** SVD learns 50 hidden taste patterns from about 70,000 MovieLens ratings, so it can suggest movies that people with similar taste liked.
-- **Hybrid model:** 80% collaborative and 20% content. It powers the personal picks. With fewer than 1,000 ratings in the database, the API uses the content model only.
+The first two are baselines: simple methods that show whether the real models are any good.
+
+### Random
+
+Picks 10 movies at random. Only 4% of users get a hit, so this is the score of pure luck.
+
+### Most popular movies
+
+Shows everyone the most liked movies they haven't rated. It ignores personal taste but still gets 58%, because most people watch and like famous movies. It beats both content models, so this is the score a personal model has to beat.
+
+### Content, word counts
+
+Finds movies whose plot, genres, keywords, cast and director share words with the movies a user liked. Every word counts the same, so common words create bad matches. At 7%, it is barely better than random.
+
+### Content, TF-IDF
+
+The same idea, but rare words like "gotham" count more than common words like "man". That lifts the hit rate from 7% to 31%. The API uses this model for similar movies.
+
+### Collaborative filtering (SVD)
+
+Ignores the text and learns 50 taste patterns from about 70,000 MovieLens ratings: people with similar taste also liked these movies. It is the first model to beat the most popular movies, at 75.5%. It can't recommend a movie nobody has rated.
+
+### Hybrid
+
+Mixes 80% collaborative and 20% content. It scores about the same as collaborative filtering, but it can also recommend movies nobody has rated. The API uses it for personal picks. With fewer than 1,000 ratings in the database, the API uses the content model only.
 
 ## API
 
