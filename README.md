@@ -168,12 +168,13 @@ The web app shows similar movies. Users, ratings and personal picks are availabl
 ## Tests and experiments
 
 ```
-python -m pytest              # 77 tests, run on temporary databases
-python -m scripts.evaluate    # score every model
-python -m scripts.tune        # try different hybrid settings
+python -m pytest                    # 81 tests, run on temporary databases
+python -m scripts.evaluate          # score every model
+python -m scripts.tune              # try different hybrid settings
+python -m scripts.benchmark_search  # FAISS vs numpy search speed
 ```
 
-To include the embeddings model in `evaluate`, first run `pip install -r requirements-ml.txt`.
+The embeddings model and the FAISS benchmark need extra packages: `pip install -r requirements-ml.txt`.
 
 `evaluate` and `tune` save their results to MLflow. To see them, run this and open http://localhost:5000:
 
