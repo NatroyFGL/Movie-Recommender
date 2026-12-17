@@ -1,9 +1,12 @@
+from importlib.util import find_spec
+
 import mlflow
 import numpy as np
 import pandas as pd
 from sqlmodel import Session, select
 
 from api.database import Movie, Rating, engine
+from api.embeddings import build_embedding_index
 from api.recommender import build_cf_index, build_index, recommend_for_user, recommend_hybrid
 
 K = 10
@@ -83,6 +86,15 @@ def content_model(movies, method='tfidf'):
     return recommend_fn
 
 
+#content again, but a neural network turns the tags into numbers that capture meaning
+def embedding_model(movies):
+    index = build_embedding_index(movies)
+
+    def recommend_fn(seen, k):
+        return [movie['movie_id'] for movie in recommend_for_user(index, seen, k)]
+    return recommend_fn
+
+
 #collaborative filtering, learned from train ONLY (it must never see the hidden test ratings)
 def cf_model(movies, train, n_factors=50):
     index = build_cf_index(movies, train, n_factors)
@@ -138,6 +150,11 @@ def main():
         'collaborative (svd)': ({'n_factors': 50}, cf_model(movies, train)),
         'hybrid (80/20)': ({'n_factors': 50, 'cf_share': 0.8}, hybrid_model(movies, train)),
     }
+    if find_spec('sentence_transformers'):
+        models['content (embeddings)'] = ({'method': 'all-MiniLM-L6-v2'}, embedding_model(movies))
+    else:
+        print('Skipping embeddings. To include them: pip install -r requirements-ml.txt\n')
+
     exams = {
         'ALL USERS': train,
         'NEW USERS (only 3 likes each)': new_user_train(train),

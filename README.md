@@ -14,10 +14,19 @@ Each model was tested on 601 users from MovieLens. 20% of every user's ratings w
 | [Most popular movies](#most-popular-movies) | 0.577 | 0.135 | 0.113 |
 | [Content, word counts](#content-word-counts) | 0.068 | 0.008 | 0.013 |
 | [Content, TF-IDF](#content-tf-idf) | 0.313 | 0.047 | 0.046 |
+| [Content, embeddings](#content-embeddings) | 0.225 | 0.030 | 0.026 |
 | [Collaborative filtering (SVD)](#collaborative-filtering-svd) | **0.755** | 0.207 | 0.219 |
 | [**Hybrid (used by the API)**](#hybrid) | 0.752 | **0.215** | **0.226** |
 
-Hit rate@10 is the share of users who got at least one hidden movie they liked in their top 10. Click a model to see how it works and what its score means.
+Click a model to see how it works and what its score means.
+
+**What the scores mean.** Say a user has 4 hidden movies they liked, and the model's 10 picks include 2 of them:
+
+| Score | Question | This user | Hybrid, average of all users |
+|---|---|---|---|
+| Hit rate@10 | Did it find at least one? | Yes = 1 | 0.752: 75% of users got a hit |
+| Precision@10 | How many of the 10 picks were right? | 2 / 10 = 0.2 | 0.215: about 2 of the 10 picks |
+| Recall@10 | How many of the hidden movies did it find? | 2 / 4 = 0.5 | 0.226: about 23% of them |
 
 ## System structure
 
@@ -79,6 +88,10 @@ Finds movies whose plot, genres, keywords, cast and director share words with th
 ### Content, TF-IDF
 
 The same idea, but rare words like "gotham" count more than common words like "man". That lifts the hit rate from 7% to 31%. The API uses this model for similar movies.
+
+### Content, embeddings
+
+A ready-made neural network (`all-MiniLM-L6-v2`) turns each movie's text into 384 numbers that capture its meaning, so "space" and "galaxy" count as related. It scores 22.5%, below TF-IDF, so the API doesn't use it for recommendations.
 
 ### Collaborative filtering (SVD)
 
@@ -155,10 +168,12 @@ The web app shows similar movies. Users, ratings and personal picks are availabl
 ## Tests and experiments
 
 ```
-python -m pytest              # 74 tests, run on temporary databases
+python -m pytest              # 77 tests, run on temporary databases
 python -m scripts.evaluate    # score every model
 python -m scripts.tune        # try different hybrid settings
 ```
+
+To include the embeddings model in `evaluate`, first run `pip install -r requirements-ml.txt`.
 
 `evaluate` and `tune` save their results to MLflow. To see them, run this and open http://localhost:5000:
 
