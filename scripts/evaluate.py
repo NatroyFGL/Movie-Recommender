@@ -114,6 +114,24 @@ def hybrid_model(movies, train, n_factors=50, cf_share=0.8):
     return recommend_fn
 
 
+#our own neural network, alone and mixed 50/50 with the hybrid. trained on train ONLY
+def two_tower_models(movies, train):
+    from api.two_tower import recommend_combined, recommend_two_tower, train_two_tower
+
+    content_index = build_index(movies)
+    cf_index = build_cf_index(movies, train)
+    text_vectors = build_embedding_index(movies)['vectors']
+    text_vectors = text_vectors / np.linalg.norm(text_vectors, axis=1, keepdims=True)
+    model = train_two_tower(movies, train, text_vectors)
+
+    def network_fn(seen, k):
+        return [movie['movie_id'] for movie in recommend_two_tower(model, seen, k)]
+
+    def combined_fn(seen, k):
+        return [movie['movie_id'] for movie in recommend_combined(content_index, cf_index, model, seen, k)]
+    return network_fn, combined_fn
+
+
 #cold start exam: pretend every user is new and has only told us 3 movies they like
 def new_user_train(train, likes=3):
     return train[train['stars'] >= LIKED].groupby('user_id').head(likes)
@@ -152,8 +170,12 @@ def main():
     }
     if find_spec('sentence_transformers'):
         models['content (embeddings)'] = ({'method': 'all-MiniLM-L6-v2'}, embedding_model(movies))
+        print('Training the two-tower network (about 20 seconds)...\n')
+        network_fn, combined_fn = two_tower_models(movies, train)
+        models['two-tower (pytorch)'] = ({'size': 64, 'rounds': 100}, network_fn)
+        models['hybrid + two-tower'] = ({'size': 64, 'rounds': 100, 'network_share': 0.5}, combined_fn)
     else:
-        print('Skipping embeddings. To include them: pip install -r requirements-ml.txt\n')
+        print('Skipping the neural networks. To include them: pip install -r requirements-ml.txt\n')
 
     exams = {
         'ALL USERS': train,

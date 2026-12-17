@@ -99,6 +99,13 @@ def scaled(scores):
     return scores / top if top > 0 else scores
 
 
+#one mixed score per movie from the collaborative and content models
+def hybrid_scores(content_index, cf_index, weights, cf_share=0.8):
+    content_scores = scaled(match_scores(content_index, weights))
+    cf_scores = scaled(match_scores(cf_index, weights))
+    return cf_share * cf_scores + (1 - cf_share) * content_scores
+
+
 #HYBRID: 80% collaborative + 20% content. both indexes must be built from the same movie list
 #with no collaborative index (not enough ratings yet), it is just the content model
 def recommend_hybrid(content_index, cf_index, stars_by_movie, k, cf_share=0.8):
@@ -106,7 +113,4 @@ def recommend_hybrid(content_index, cf_index, stars_by_movie, k, cf_share=0.8):
         return recommend_for_user(content_index, stars_by_movie, k)
 
     weights, rated = user_weights(content_index, stars_by_movie)
-    content_scores = scaled(match_scores(content_index, weights))
-    cf_scores = scaled(match_scores(cf_index, weights))
-    blended = cf_share * cf_scores + (1 - cf_share) * content_scores
-    return top_k(content_index, blended, rated, k)
+    return top_k(content_index, hybrid_scores(content_index, cf_index, weights, cf_share), rated, k)

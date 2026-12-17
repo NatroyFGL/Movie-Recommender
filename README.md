@@ -15,8 +15,10 @@ Each model was tested on 601 users from MovieLens. 20% of every user's ratings w
 | [Content, word counts](#content-word-counts) | 0.068 | 0.008 | 0.013 |
 | [Content, TF-IDF](#content-tf-idf) | 0.313 | 0.047 | 0.046 |
 | [Content, embeddings](#content-embeddings) | 0.225 | 0.030 | 0.026 |
-| [Collaborative filtering (SVD)](#collaborative-filtering-svd) | **0.755** | 0.207 | 0.219 |
-| [**Hybrid (used by the API)**](#hybrid) | 0.752 | **0.215** | **0.226** |
+| [Collaborative filtering (SVD)](#collaborative-filtering-svd) | 0.755 | 0.207 | 0.219 |
+| [Hybrid (used by the API)](#hybrid) | 0.752 | 0.215 | 0.226 |
+| [Two-tower neural network](#two-tower-neural-network) | 0.747 | 0.189 | 0.196 |
+| [**Hybrid + two-tower**](#hybrid--two-tower) | **0.789** | **0.233** | **0.243** |
 
 Click a model to see how it works and what its score means.
 
@@ -101,6 +103,14 @@ Ignores the text and learns 50 taste patterns from about 70,000 MovieLens rating
 
 Mixes 80% collaborative and 20% content. It scores about the same as collaborative filtering, but it can also recommend movies nobody has rated. The API uses it for personal picks. With fewer than 1,000 ratings in the database, the API uses the content model only.
 
+### Two-tower neural network
+
+A PyTorch model trained on the MovieLens ratings. One part turns a user's ratings into 64 numbers, the other turns each movie into 64 numbers, and it learns to match users with movies they like. It scores slightly below the hybrid for all users, but better for new users with only 3 likes (54% against 50%).
+
+### Hybrid + two-tower
+
+Mixes the hybrid and the neural network 50/50. This is the best model, and it beat the hybrid on all three random splits tested. The API doesn't use it yet, because PyTorch would make the Docker image much bigger.
+
 ## API
 
 | Method | Path | What it does |
@@ -168,13 +178,13 @@ The web app shows similar movies. Users, ratings and personal picks are availabl
 ## Tests and experiments
 
 ```
-python -m pytest                    # 81 tests, run on temporary databases
+python -m pytest                    # 86 tests, run on temporary databases
 python -m scripts.evaluate          # score every model
 python -m scripts.tune              # try different hybrid settings
 python -m scripts.benchmark_search  # FAISS vs numpy search speed
 ```
 
-The embeddings model and the FAISS benchmark need extra packages: `pip install -r requirements-ml.txt`.
+The embeddings, the two-tower network and the FAISS benchmark need extra packages: `pip install -r requirements-ml.txt`.
 
 `evaluate` and `tune` save their results to MLflow. To see them, run this and open http://localhost:5000:
 
