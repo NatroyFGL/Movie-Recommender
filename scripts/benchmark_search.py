@@ -1,4 +1,35 @@
-#how fast is FAISS compared with plain numpy? on our movies, and on a much bigger made-up set
+"""How fast is FAISS compared with plain numpy? On our movies, and on a much bigger made-up set.
+
+Run it from the project folder:  python -m scripts.benchmark_search
+
+          movies from the database
+                    |
+                    v
+       api/embeddings.py  (Step 18)
+       4,800 x 384 numbers
+                    |
+                    v
+    api/vector_search.py
+       build_search_index(vectors, shelves)
+          shelves=None  -> FAISS exact:   checks every row
+          shelves=1000  -> FAISS shelves: groups rows by meaning, checks only 16 groups
+       search(index, vector, k)
+          one vector -> [(row, score), ...]
+                    |
+                    v
+    this script: numpy vs FAISS exact vs FAISS shelves
+
+How shelves work
+    building:   4,800 movies -> sorted onto shelves by meaning
+                [space] [love] [crime] [robots] [war] ...
+    searching:  "robots taking over" -> pick the 16 closest shelves
+                -> check only the movies on them -> top 10
+
+Results on our laptop (one search)
+    our 4,800 movies     numpy 0.26 ms | exact 0.22 ms | shelves 0.09 ms (94% correct)
+    200,000 made-up      numpy 14 ms   | exact 18 ms   | shelves ~1 ms   (100% correct)
+    -> for 4,800 movies everything is instant. shelves only pay off for big sets
+"""
 import time
 
 import numpy as np
