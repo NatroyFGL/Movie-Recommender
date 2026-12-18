@@ -1,3 +1,41 @@
+"""Turn each movie's text into 384 numbers that capture its meaning.
+
+                movies from the database
+           (4,800 x movie_id, title, tags)
+                         |
+                         v
+            build_embedding_index()
+                         |
+                         v
+            movie_embeddings()
+                fingerprint(movies) -> 'a3f9c1...'
+                same code as the saved file?
+                   |                  |
+                  YES                 NO
+                   |                  v
+                   |        embed(all tags)
+                   |            load_model()  -> MiniLM network
+                   |        save model/movie_embeddings.npz
+                   v                  v
+                4,800 x 384 numbers
+                         |
+                         v
+            subtract the average movie
+                         |
+                         v
+            index: movie_ids, titles, positions (movie_lookup)
+                   vectors 4,800 x 384
+                         |
+                         v
+            recommend() / recommend_for_user()   (same code TF-IDF uses)
+
+Saved file  model/movie_embeddings.npz
+    key      'a3f9c1...'           which movies and tags it was made from
+    vectors  4,800 x 384 numbers   (about 7 MB)
+
+Used by  scripts/evaluate.py (embeddings row) and api/two_tower.py (movie text).
+Not used by the live API in api/main.py.
+"""
 import hashlib
 from functools import lru_cache
 from pathlib import Path
@@ -10,14 +48,14 @@ MODEL_NAME = 'all-MiniLM-L6-v2'
 CACHE_FILE = 'model/movie_embeddings.npz'
 
 
-#load the ready-made neural network once. imported here because it is slow to load and only needed for embeddings
+#load the model once
 @lru_cache
 def load_model():
     from sentence_transformers import SentenceTransformer
     return SentenceTransformer(MODEL_NAME)
 
 
-#texts -> one row of 384 numbers per text. similar meaning = similar numbers
+#embed into vectors
 def embed(texts):
     return load_model().encode(texts, normalize_embeddings=True, batch_size=64)
 
@@ -43,8 +81,17 @@ def movie_embeddings(movies, cache_file=CACHE_FILE):
     return vectors
 
 
-#same kind of index as build_index and build_cf_index, so the same recommend functions work
-#all movies look a bit alike to the network, so we subtract the average movie to keep only what is different
+'''
+we starting search from here with example:
+4,800 movies (id, title, tags)
+            ▼
+{
+  'movie_ids': [19995, 285, 272, ...],          position → TMDB id
+  'titles':    ['Avatar', 'Pirates...', ...],   position → title
+  'positions': {19995: 0, 272: 119, ...},       TMDB id → position
+  'vectors':   4,800 × 384 numbers              each movie's meaning
+} 
+'''
 def build_embedding_index(movies, cache_file=CACHE_FILE):
     vectors = movie_embeddings(movies, cache_file)
     return {**movie_lookup(movies), 'vectors': vectors - vectors.mean(axis=0)}
