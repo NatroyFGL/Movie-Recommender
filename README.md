@@ -86,6 +86,17 @@ Tested by searching with every movie's TMDB tagline, which isn't part of the tex
 
 Taglines are short and vague ("A Plan No One Escapes"), so this is a hard test. Without the extra packages in `requirements-ml.txt` (for example in Docker), search uses words only.
 
+## Explanations
+
+`/users/{id}/for-you/explained` adds a short reason to each personal pick, written by OpenAI. The answer looks like this:
+
+```
+The Prestige: "Like Batman Begins, it's a dark story about obsession and rivalry."
+               because you liked → Batman Begins
+```
+
+The model only gets the plots of the user's liked movies and of the picks, and is told to use nothing else. A reason is kept only if it names a real pick and a movie the user really liked. It needs `OPENAI_API_KEY` in `.env`. Without it, the endpoint returns 503 and everything else keeps working.
+
 ## How the recommendations work
 
 The first two are baselines: simple methods that show whether the real models are any good.
@@ -143,6 +154,7 @@ Mixes the hybrid and the neural network 50/50. This is the best model, and it be
 | GET | `/users/{id}/ratings` | A user's ratings |
 | GET | `/users/{id}/for-you` | Personal recommendations |
 | GET | `/search?q=...` | Search movies by description |
+| GET | `/users/{id}/for-you/explained` | Personal picks, each with an AI-written reason |
 
 ## Setup
 
@@ -152,10 +164,11 @@ Mixes the hybrid and the neural network 50/50. This is the best model, and it be
 2. Download the [TMDB 5000 dataset](https://www.kaggle.com/datasets/tmdb/tmdb-movie-metadata) and put both CSV files in `data/`.
 3. Download [MovieLens latest small](https://grouplens.org/datasets/movielens/latest/) and unzip it to `data/ml-latest-small/`.
 4. Run every cell in `notebooks/main.ipynb`. This creates `model/movie_list.pkl`.
-5. Get a free [TMDB API key](https://www.themoviedb.org/settings/api) and create a file named `.env` in the project folder:
+5. Copy `.env.example` to a new file named `.env`, and put in a free [TMDB API key](https://www.themoviedb.org/settings/api) for posters. For explanations, also add an [OpenAI API key](https://platform.openai.com/api-keys):
 
    ```
    TMDB_API_KEY=your_key_here
+   OPENAI_API_KEY=your_key_here
    ```
 
 ### 2. Run it with Docker
@@ -194,7 +207,7 @@ The web app has two tabs: similar movies, and search by description. Users, rati
 ## Tests and experiments
 
 ```
-python -m pytest                    # 94 tests, run on temporary databases
+python -m pytest                    # 100 tests, run on temporary databases
 python -m scripts.evaluate          # score every model
 python -m scripts.tune              # try different hybrid settings
 python -m scripts.benchmark_search  # FAISS vs numpy search speed

@@ -10,6 +10,7 @@ from api.database import Movie, Rating, create_tables, get_session
 from api.posters import get_poster
 from api.recommender import build_cf_index, build_index, recommend, recommend_hybrid
 from api.search import build_search_index, search_method, search_movies
+from api.explain import ExplainError, explain, explanations_available
 from api import users
 from api.users import find_user
 
@@ -209,3 +210,46 @@ def for_you(
     for movie_result in results:
         movie_result['poster'] = get_poster(movie_result['movie_id'])
     return {'user_id': user_id, 'username': user.username, 'based_on': len(stars_by_movie), 'recommendations': results}
+
+class ExplainedRecommendation(Recommendation):
+    reason: str | None
+    because_you_liked: str | None
+
+class ExplainedResponse(BaseModel):
+    user_id: int
+    username: str
+    recommendations: list[ExplainedRecommendation]
+
+#the same personal picks, each with a short "because you liked ..." reason written by an LLM
+@app.get('/users/{user_id}/for-you/explained', response_model=ExplainedResponse)
+def for_you_explained(
+    user_id: int,
+    k: int = Query(5, ge=1, le=10),
+    session: Session = Depends(get_session),
+    index = Depends(get_index),
+):
+    if not explanations_available():
+        raise HTTPException(status_code=503, detail='Explanations need an OPENAI_API_KEY in the .env file.')
+
+    personal = for_you(user_id, k, session, index)
+    picks = personal['recommendations']
+
+    #the user's liked movies, best rated first, and the full rows of the picks (the LLM needs their plots)
+    liked_rows = session.exec(
+        select(Movie).join(Rating, Rating.movie_id == Movie.movie_id)
+        .where(Rating.user_id == user_id, Rating.stars >= 4)
+        .order_by(Rating.stars.desc(), Rating.id.desc())
+    ).all()
+    pick_rows = session.exec(select(Movie).where(col(Movie.movie_id).in_([pick['movie_id'] for pick in picks]))).all()
+
+    try:
+        reasons = explain(liked_rows, pick_rows)
+    except ExplainError as error:
+        raise HTTPException(status_code=502, detail=str(error))
+
+    titles = {movie.movie_id: movie.title for movie in liked_rows}
+    for pick in picks:
+        reason = reasons.get(pick['movie_id'])
+        pick['reason'] = reason['reason'] if reason else None
+        pick['because_you_liked'] = titles[reason['because_you_liked']] if reason else None
+    return {'user_id': user_id, 'username': personal['username'], 'recommendations': picks}
