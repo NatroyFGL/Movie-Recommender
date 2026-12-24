@@ -46,11 +46,12 @@ RUNNING APP
    │  HTTP
    ▼
   FastAPI
-  ├── main.py    movies, similar movies, personal picks
+  ├── main.py    movies, similar movies, personal picks, search
   └── users.py   sign up, rate movies
        │
        ├──► database.py ─────► SQLite or PostgreSQL   movies, users, ratings
        ├──► recommender.py     TF-IDF, SVD and hybrid models
+       ├──► search.py ───────► embeddings.py          search by meaning + words
        └──► posters.py ──────► TMDB API               poster images
 ```
 
@@ -70,6 +71,20 @@ PK = primary key, FK = foreign key, U = unique
 ```
 
 A user can rate many movies, but each movie only once. Rating it again changes the stars.
+
+## Search by description
+
+Type what you feel like watching, like "robots taking over the world", and get matching movies: I, Robot, Transformers, Terminator Salvation. Search scores every movie by **meaning** (embeddings, 70%) and **shared words** (TF-IDF, 30%).
+
+Tested by searching with every movie's TMDB tagline, which isn't part of the text being searched:
+
+| Search method | Right movie in the top 10 |
+|---|---|
+| Words only | 16.8% |
+| Meaning only | 17.6% |
+| **Meaning + words** | **20.2%** |
+
+Taglines are short and vague ("A Plan No One Escapes"), so this is a hard test. Without the extra packages in `requirements-ml.txt` (for example in Docker), search uses words only.
 
 ## How the recommendations work
 
@@ -127,6 +142,7 @@ Mixes the hybrid and the neural network 50/50. This is the best model, and it be
 | PUT | `/users/{id}/ratings/{movie_id}` | Rate a movie, or change a rating |
 | GET | `/users/{id}/ratings` | A user's ratings |
 | GET | `/users/{id}/for-you` | Personal recommendations |
+| GET | `/search?q=...` | Search movies by description |
 
 ## Setup
 
@@ -173,15 +189,16 @@ python -m streamlit run app.py
 - Web app: http://localhost:8501
 - API docs: http://localhost:8000/docs
 
-The web app shows similar movies. Users, ratings and personal picks are available through the API docs.
+The web app has two tabs: similar movies, and search by description. Users, ratings and personal picks are available through the API docs.
 
 ## Tests and experiments
 
 ```
-python -m pytest                    # 86 tests, run on temporary databases
+python -m pytest                    # 94 tests, run on temporary databases
 python -m scripts.evaluate          # score every model
 python -m scripts.tune              # try different hybrid settings
 python -m scripts.benchmark_search  # FAISS vs numpy search speed
+python -m scripts.evaluate_search   # score search with movie taglines
 ```
 
 The embeddings, the two-tower network and the FAISS benchmark need extra packages: `pip install -r requirements-ml.txt`.

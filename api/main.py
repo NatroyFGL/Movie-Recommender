@@ -9,6 +9,7 @@ from sqlmodel import Field, Session, SQLModel, col, delete, select
 from api.database import Movie, Rating, create_tables, get_session
 from api.posters import get_poster
 from api.recommender import build_cf_index, build_index, recommend, recommend_hybrid
+from api.search import build_search_index, search_method, search_movies
 from api import users
 from api.users import find_user
 
@@ -23,6 +24,7 @@ async def lifespan(app: FastAPI):
     create_tables()
     data['index'] = None
     data['cf_index'] = None
+    data['search_index'] = None
     yield
     data.clear()
 
@@ -45,10 +47,19 @@ def get_index(session: Session = Depends(get_session)):
         print('Built index for', len(movies), 'movies, collaborative:', data['cf_index'] is not None)
     return data['index']
 
+#the search index (words + meaning), built the first time someone searches
+def get_search_index(session: Session = Depends(get_session)):
+    if data['search_index'] is None:
+        movies = session.exec(select(Movie).order_by(Movie.id)).all()
+        data['search_index'] = build_search_index(movies)
+        print('Built search index, method:', search_method(data['search_index']))
+    return data['search_index']
+
 #throw the indexes away after movies change, so the next request rebuilds them
 def reset_index():
     data['index'] = None
     data['cf_index'] = None
+    data['search_index'] = None
 
 #shapes of the request body for creating / updating a movie
 class MovieCreate(SQLModel):
@@ -158,6 +169,23 @@ def get_recommendations(
     for movie_result in results:
         movie_result['poster'] = get_poster(movie_result['movie_id'])
     return {'movie_id': movie_id, 'title': movie['title'], 'poster': movie['poster'], 'recommendations': results}
+
+class SearchResponse(BaseModel):
+    query: str
+    method: str
+    results: list[Recommendation]
+
+#search by describing a movie, e.g. /search?q=robots taking over the world
+@app.get('/search', response_model=SearchResponse)
+def search(
+    q: str = Query(min_length=2, max_length=200),
+    k: int = Query(10, ge=1, le=50),
+    index = Depends(get_search_index),
+):
+    results = search_movies(index, q, k)
+    for movie_result in results:
+        movie_result['poster'] = get_poster(movie_result['movie_id'])
+    return {'query': q, 'method': search_method(index), 'results': results}
 
 class ForYouResponse(BaseModel):
     user_id: int
