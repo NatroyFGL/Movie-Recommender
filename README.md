@@ -46,12 +46,13 @@ RUNNING APP
    │  HTTP
    ▼
   FastAPI
-  ├── main.py    movies, similar movies, personal picks, search
+  ├── main.py    movies, similar movies, personal picks, search, chat
   └── users.py   sign up, rate movies
        │
        ├──► database.py ─────► SQLite or PostgreSQL   movies, users, ratings
        ├──► recommender.py     TF-IDF, SVD and hybrid models
        ├──► search.py ───────► embeddings.py          search by meaning + words
+       ├──► explain.py, chat.py ──► OpenAI            reasons and chat replies
        └──► posters.py ──────► TMDB API               poster images
 ```
 
@@ -96,6 +97,16 @@ The Prestige: "Like Batman Begins, it's a dark story about obsession and rivalry
 ```
 
 The model only gets the plots of the user's liked movies and of the picks, and is told to use nothing else. A reason is kept only if it names a real pick and a movie the user really liked. It needs `OPENAI_API_KEY` in `.env`. Without it, the endpoint returns 503 and everything else keeps working.
+
+## Chat (RAG)
+
+The Chat tab lets you ask in plain words, and follow up: "a heist movie", then "something funnier".
+
+```
+your messages ──► search.py finds 15 candidate movies ──► OpenAI picks from ONLY those 15 ──► reply + posters
+```
+
+This is retrieval-augmented generation (RAG): the model can only suggest movies the search found in our database, and any other id it returns is dropped. It needs `OPENAI_API_KEY` in `.env`, like the explanations.
 
 ## How the recommendations work
 
@@ -155,6 +166,7 @@ Mixes the hybrid and the neural network 50/50. This is the best model, and it be
 | GET | `/users/{id}/for-you` | Personal recommendations |
 | GET | `/search?q=...` | Search movies by description |
 | GET | `/users/{id}/for-you/explained` | Personal picks, each with an AI-written reason |
+| POST | `/chat` | Chat about what to watch (RAG) |
 
 ## Setup
 
@@ -202,12 +214,12 @@ python -m streamlit run app.py
 - Web app: http://localhost:8501
 - API docs: http://localhost:8000/docs
 
-The web app has two tabs: similar movies, and search by description. Users, ratings and personal picks are available through the API docs.
+The web app has three tabs: similar movies, search by description, and chat. Users, ratings and personal picks are available through the API docs.
 
 ## Tests and experiments
 
 ```
-python -m pytest                    # 100 tests, run on temporary databases
+python -m pytest                    # 108 tests, run on temporary databases
 python -m scripts.evaluate          # score every model
 python -m scripts.tune              # try different hybrid settings
 python -m scripts.benchmark_search  # FAISS vs numpy search speed

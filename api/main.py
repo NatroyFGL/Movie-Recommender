@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
+from typing import Literal
 
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
+from pydantic import Field as PydanticField
 from sqlmodel import Field, Session, SQLModel, col, delete, select
 
 
@@ -11,6 +13,7 @@ from api.posters import get_poster
 from api.recommender import build_cf_index, build_index, recommend, recommend_hybrid
 from api.search import build_search_index, search_method, search_movies
 from api.explain import ExplainError, explain, explanations_available
+from api.chat import chat, chat_available, retrieval_query, CANDIDATES
 from api import users
 from api.users import find_user
 
@@ -187,6 +190,41 @@ def search(
     for movie_result in results:
         movie_result['poster'] = get_poster(movie_result['movie_id'])
     return {'query': q, 'method': search_method(index), 'results': results}
+
+class ChatMessage(BaseModel):
+    role: Literal['user', 'assistant']
+    content: str = PydanticField(min_length=1, max_length=1000)
+
+class ChatRequest(BaseModel):
+    messages: list[ChatMessage] = PydanticField(min_length=1, max_length=30)
+    k: int = PydanticField(5, ge=1, le=10)
+
+class ChatResponse(BaseModel):
+    reply: str
+    movies: list[Recommendation]
+
+#chat: search our movies with the conversation, then let the LLM answer using only what we found
+@app.post('/chat', response_model=ChatResponse)
+def chat_endpoint(request: ChatRequest, session: Session = Depends(get_session), index = Depends(get_search_index)):
+    if request.messages[-1].role != 'user':
+        raise HTTPException(status_code=422, detail='The last message must be from the user.')
+    if not chat_available():
+        raise HTTPException(status_code=503, detail='Chat needs an OPENAI_API_KEY in the .env file.')
+
+    messages = [message.model_dump() for message in request.messages]
+    found = search_movies(index, retrieval_query(messages), CANDIDATES)
+    rows = {movie.movie_id: movie for movie in session.exec(select(Movie).where(col(Movie.movie_id).in_([m['movie_id'] for m in found]))).all()}
+    candidates = [rows[m['movie_id']] for m in found if m['movie_id'] in rows]
+
+    try:
+        answer = chat(messages, candidates, request.k)
+    except ExplainError as error:
+        raise HTTPException(status_code=502, detail=str(error))
+
+    scores = {m['movie_id']: m['score'] for m in found}
+    movies = [{'movie_id': movie_id, 'title': rows[movie_id].title, 'score': scores[movie_id], 'poster': get_poster(movie_id)}
+              for movie_id in answer['movie_ids']]
+    return {'reply': answer['reply'], 'movies': movies}
 
 class ForYouResponse(BaseModel):
     user_id: int
