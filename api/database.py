@@ -2,8 +2,16 @@ import os
 
 from sqlmodel import Field, Session, SQLModel, UniqueConstraint, create_engine
 
-#Docker sets DATABASE_URL to Postgres. without Docker it falls back to the SQLite file
-DATABASE_URL = os.getenv('DATABASE_URL', 'sqlite:///movies.db')
+#hosts like Render give "postgresql://..." or "postgres://...". SQLAlchemy needs to be told to use psycopg
+def database_url(url):
+    for start in ('postgres://', 'postgresql://'):
+        if url.startswith(start):
+            return 'postgresql+psycopg://' + url[len(start):]
+    return url
+
+
+#Docker and Render set DATABASE_URL to Postgres. without it we fall back to the SQLite file
+DATABASE_URL = database_url(os.getenv('DATABASE_URL', 'sqlite:///movies.db'))
 connect_args = {'check_same_thread': False} if DATABASE_URL.startswith('sqlite') else {}
 engine = create_engine(DATABASE_URL, connect_args=connect_args)
 

@@ -33,28 +33,69 @@ Click a model to see how it works and what its score means.
 ## System structure
 
 ```
-PREPARE ONCE
-  TMDB CSV files ──► notebook ──► movie_list.pkl ──► seed_db.py ──────────┐
-  MovieLens CSV files ─────────────────────────────► import_movielens.py ─┤
-                                                                          ▼
-                                                                       database
-RUNNING APP
-  User
-   │
-   ▼
-  Streamlit (app.py)
-   │  HTTP
-   ▼
-  FastAPI
-  ├── main.py    movies, similar movies, personal picks, search, chat
-  └── users.py   sign up, rate movies
-       │
-       ├──► database.py ─────► SQLite or PostgreSQL   movies, users, ratings
-       ├──► recommender.py     TF-IDF, SVD and hybrid models
-       ├──► search.py ───────► embeddings.py          search by meaning + words
-       ├──► explain.py, chat.py ──► OpenAI            reasons and chat replies
-       └──► posters.py ──────► TMDB API               poster images
+╔═══════════════════════ 1. PREPARE DATA (run once) ═══════════════════════╗
+║                                                                          ║
+║  TMDB CSVs ──► notebook ──► movie_list.pkl ──► export_seed ──► seed/     ║
+║                                                     (980 KB, in GitHub)  ║
+║                                                                          ║
+║  MovieLens (download) ──────────────────────────┐                        ║
+║                                                 ▼                        ║
+║  seed_db ─────────► DATABASE ◄──── import_movielens                      ║
+║     ▲                  ▲                                                 ║
+║     └── bootstrap ─────┘  (does both automatically if the database       ║
+║                            is empty, when the server starts)             ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+╔═══════════════════════════ 2. RUNNING APP ═══════════════════════════════╗
+║                                                                          ║
+║                               User                                       ║
+║                                │                                         ║
+║                                ▼                                         ║
+║   Streamlit app.py   [Similar movies] [Describe a movie] [Chat]          ║
+║                                │ HTTP                                    ║
+║                                ▼                                         ║
+║   FastAPI ┌─ main.py   movies, recommendations, for-you, search, chat    ║
+║           └─ users.py  sign up, rate movies                              ║
+║                │                                                         ║
+║      ┌─────────┼──────────────┬───────────────┬──────────────┐           ║
+║      ▼         ▼              ▼               ▼              ▼           ║
+║  database   recommender    search.py      explain.py      posters.py     ║
+║   .py        .py             │            chat.py            │           ║
+║    │       TF-IDF            ▼              │                ▼           ║
+║    │       SVD          embeddings.py       ▼            TMDB API        ║
+║    │       hybrid        (meaning)       OpenAI                          ║
+║    ▼                                                                     ║
+║  SQLite (laptop) or PostgreSQL (Docker / Render)                         ║
+║  ┌──────┐   ┌────────┐   ┌───────┐                                       ║
+║  │ user │◄──│ rating │──►│ movie │                                       ║
+║  └──────┘   └────────┘   └───────┘                                       ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════ 3. EXPERIMENTS (not in the live app) ══════════════════╗
+║                                                                          ║
+║  evaluate.py ──► scores every model ──► MLflow (mlflow.db)               ║
+║  tune.py ───────► 15 hybrid settings ──┘                                 ║
+║  evaluate_search.py   tagline search test                                ║
+║  benchmark_search.py ──► vector_search.py (FAISS)                        ║
+║  two_tower.py         PyTorch network  (best: 79% mixed with hybrid)     ║
+║                                                                          ║
+║  tests/  115 tests, each file on its own temporary database              ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+╔══════════════════════════════ 4. RUN IT ═════════════════════════════════╗
+║  Laptop:   uvicorn + streamlit + SQLite                                  ║
+║  Docker:   docker compose up → db + api + frontend                       ║
+║  Render:   render.yaml → movie-db + movie-api + movie-app                ║
+╚══════════════════════════════════════════════════════════════════════════╝
 ```
+
+| Feature | Endpoint | Model |
+|---|---|---|
+| Similar movies | `/movies/{id}/recommendations` | TF-IDF |
+| For you | `/users/{id}/for-you` | Hybrid: 80% SVD + 20% TF-IDF |
+| Reasons | `/users/{id}/for-you/explained` | Hybrid + OpenAI |
+| Describe a movie | `/search` | 70% meaning + 30% words |
+| Chat | `/chat` | Search finds 15 movies, OpenAI picks from those |
 
 ## Database
 
@@ -219,7 +260,7 @@ The web app has three tabs: similar movies, search by description, and chat. Use
 ## Tests and experiments
 
 ```
-python -m pytest                    # 108 tests, run on temporary databases
+python -m pytest                    # 115 tests, run on temporary databases
 python -m scripts.evaluate          # score every model
 python -m scripts.tune              # try different hybrid settings
 python -m scripts.benchmark_search  # FAISS vs numpy search speed

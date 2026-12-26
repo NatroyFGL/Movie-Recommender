@@ -1,0 +1,35 @@
+# Render blueprint: deploys the whole app from this repo.
+# On render.com choose New > Blueprint, pick this repo, and Render creates all three parts below.
+#
+#   movie-app (Streamlit) ──HTTP──► movie-api (FastAPI) ──► movie-db (PostgreSQL)
+#
+# On its first start, movie-api fills the empty database by itself (scripts/bootstrap.py).
+
+services:
+  - type: web
+    name: movie-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: movie-db
+          property: connectionString
+      - key: TMDB_API_KEY     # you type it in when Render asks
+        sync: false
+      - key: OPENAI_API_KEY   # optional: for explanations and chat
+        sync: false
+
+  - type: web
+    name: movie-app
+    runtime: docker
+    plan: free
+    dockerCommand: sh -c "streamlit run app.py --server.address 0.0.0.0 --server.port $PORT"
+    envVars:
+      - key: API_URL          # movie-api's address, e.g. https://movie-api-xxxx.onrender.com
+        sync: false
+
+databases:
+  - name: movie-db
+    plan: free
