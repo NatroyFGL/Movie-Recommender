@@ -1,9 +1,11 @@
 # Render blueprint: deploys the whole app from this repo.
 # On render.com choose New > Blueprint, pick this repo, and Render creates all three parts below.
 #
-#   movie-app (Streamlit) ──HTTP──► movie-api (FastAPI) ──► movie-db (PostgreSQL)
+#   movie-app (React, static files) ──HTTP──► movie-api (FastAPI) ──► movie-db (PostgreSQL)
 #
 # On its first start, movie-api fills the empty database by itself (scripts/bootstrap.py).
+# After the first deploy, set movie-app's VITE_API_URL to movie-api's address and movie-api's
+# ALLOWED_ORIGINS to movie-app's address, then redeploy both.
 
 services:
   - type: web
@@ -22,14 +24,21 @@ services:
         sync: false
       - key: JWT_SECRET       # signs login tokens. Render makes a random one
         generateValue: true
+      - key: ALLOWED_ORIGINS  # movie-app's address, e.g. https://movie-app-xxxx.onrender.com
+        sync: false
 
   - type: web
     name: movie-app
-    runtime: docker
-    plan: free
-    dockerCommand: sh -c "streamlit run app.py --server.address 0.0.0.0 --server.port $PORT"
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite         # every page of the React app is served by index.html
+        source: /*
+        destination: /index.html
     envVars:
-      - key: API_URL          # movie-api's address, e.g. https://movie-api-xxxx.onrender.com
+      - key: VITE_API_URL     # movie-api's address, e.g. https://movie-api-xxxx.onrender.com
         sync: false
 
 databases:

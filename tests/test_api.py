@@ -3,6 +3,16 @@ import pytest
 from tests.conftest import FAKE_POSTER
 
 
+def test_react_app_may_call_the_api(client):
+    response = client.get('/health', headers={'Origin': 'http://localhost:5173'})
+    assert response.headers['access-control-allow-origin'] == 'http://localhost:5173'
+
+
+def test_other_websites_may_not(client):
+    response = client.get('/health', headers={'Origin': 'https://evil.example'})
+    assert 'access-control-allow-origin' not in response.headers
+
+
 def test_health(client):
     response = client.get('/health')
     assert response.status_code == 200

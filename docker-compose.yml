@@ -28,12 +28,9 @@ services:
         condition: service_healthy
 
   frontend:
-    build: .
-    command: ["streamlit", "run", "app.py", "--server.address", "0.0.0.0", "--server.port", "8501"]
-    environment:
-      API_URL: http://api:8000
+    build: ./frontend     # React app, served by nginx, which forwards /api/... to the api container
     ports:
-      - "8501:8501"
+      - "3000:80"
     depends_on:
       - api
 

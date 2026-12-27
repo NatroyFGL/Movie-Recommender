@@ -2,7 +2,7 @@
 
 Rate a few movies and get personal recommendations, or pick one movie and find similar ones.
 
-The project has a FastAPI backend, a database of movies, users and ratings, and a Streamlit web app. Recommendations come from a hybrid model that combines what movies are about with what people with similar taste enjoyed.
+The project has a FastAPI backend, a database of movies, users and ratings, and a React web app. Recommendations come from a hybrid model that combines what movies are about with what people with similar taste enjoyed.
 
 ## Results
 
@@ -51,7 +51,7 @@ Click a model to see how it works and what its score means.
 ║                               User                                       ║
 ║                                │                                         ║
 ║                                ▼                                         ║
-║   Streamlit app.py   [Similar movies] [Describe a movie] [Chat]          ║
+║   React app   [Discover] [Describe] [For you] [Chat]   + log in, ★ rate  ║
 ║                                │ HTTP                                    ║
 ║                                ▼                                         ║
 ║   FastAPI ┌─ main.py   movies, recommendations, for-you, search, chat    ║
@@ -80,11 +80,11 @@ Click a model to see how it works and what its score means.
 ║  benchmark_search.py ──► vector_search.py (FAISS)                        ║
 ║  two_tower.py         PyTorch network  (best: 79% mixed with hybrid)     ║
 ║                                                                          ║
-║  tests/  132 tests, each file on its own temporary database              ║
+║  tests/  134 tests, each file on its own temporary database              ║
 ╚══════════════════════════════════════════════════════════════════════════╝
 
 ╔══════════════════════════════ 4. RUN IT ═════════════════════════════════╗
-║  Laptop:   uvicorn + streamlit + SQLite                                  ║
+║  Laptop:   uvicorn + npm run dev + SQLite                                ║
 ║  Docker:   docker compose up → db + api + frontend                       ║
 ║  Render:   render.yaml → movie-db + movie-api + movie-app                ║
 ╚══════════════════════════════════════════════════════════════════════════╝
@@ -241,15 +241,13 @@ In `/docs`, click **Authorize** and log in to try the protected endpoints. To ma
 
 ```
 docker compose up -d --build
-docker compose exec api python -m scripts.seed_db
-docker compose exec api python -m scripts.import_movielens
 ```
 
-This starts PostgreSQL, the API and the web app. The last two commands fill the database and are only needed the first time.
+This starts PostgreSQL, the API and the React app. On its first start, the API fills the empty database by itself. Open http://localhost:3000.
 
 ### Or run it without Docker
 
-This uses a local SQLite file, `movies.db`.
+This uses a local SQLite file, `movies.db`. Install [Node.js](https://nodejs.org) for the web app.
 
 ```
 python -m scripts.seed_db
@@ -260,20 +258,34 @@ python -m uvicorn api.main:app --reload
 Then start the web app in a second terminal:
 
 ```
-python -m streamlit run app.py
+cd frontend
+npm install
+npm run dev
 ```
 
 ### 3. Open it
 
-- Web app: http://localhost:8501
+- Web app: http://localhost:5173 (with Docker: http://localhost:3000)
 - API docs: http://localhost:8000/docs
 
-The web app has three tabs: similar movies, search by description, and chat. Users, ratings and personal picks are available through the API docs.
+## Web app
+
+React 19 + Vite + Tailwind CSS, in `frontend/`.
+
+| Page | What it does | Endpoint |
+|---|---|---|
+| Discover | pick a movie, get 10 similar ones | `/movies`, `/movies/{id}/recommendations` |
+| Describe | search by description | `/search` |
+| For you | personal picks, refreshed after every rating, with "Explain my picks" | `/users/{id}/for-you`, `/users/{id}/for-you/explained` |
+| Chat | chat with the movie assistant | `/chat` |
+| Log in | log in or sign up | `/auth/login`, `/users` |
+
+When logged in, every movie card has stars to rate it. The app calls `/api/...`. While developing, Vite forwards those calls to FastAPI. In Docker, nginx does. Run `npm test` in `frontend/` for the web app's tests.
 
 ## Tests and experiments
 
 ```
-python -m pytest                    # 132 tests, run on temporary databases
+python -m pytest                    # 134 tests, run on temporary databases
 python -m scripts.evaluate          # score every model
 python -m scripts.tune              # try different hybrid settings
 python -m scripts.benchmark_search  # FAISS vs numpy search speed
@@ -296,7 +308,7 @@ python -m mlflow ui --backend-store-uri sqlite:///mlflow.db
 
 | Path | What it is |
 |---|---|
-| `app.py` | Streamlit web app |
+| `frontend/` | React web app |
 | `api/` | FastAPI backend, database tables and models |
 | `scripts/` | Fill the database, score and tune the models, export the demo |
 | `tests/` | Automatic tests |

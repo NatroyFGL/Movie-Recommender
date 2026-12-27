@@ -1,8 +1,10 @@
+import os
 from contextlib import asynccontextmanager
 from typing import Literal
 
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from pydantic import Field as PydanticField
 from sqlmodel import Field, Session, SQLModel, col, delete, select
@@ -37,6 +39,11 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title='Movie Recommender API', lifespan=lifespan) # creates app
 app.include_router(users.router) # adds all the /users endpoints from api/users.py
 app.include_router(auth.router)  # adds /auth/login from api/auth.py
+
+#which websites may call this API from the browser. needed when the React app is hosted at another
+#address (e.g. Render). in dev and Docker the app calls /api on its own address, so this isn't used
+ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv('ALLOWED_ORIGINS', 'http://localhost:5173').split(',') if origin.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=['*'], allow_headers=['*'])
 
 #all ratings as a table: user_id, movie_id, stars
 def ratings_table(session):
