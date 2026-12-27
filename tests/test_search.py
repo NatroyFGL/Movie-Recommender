@@ -55,7 +55,7 @@ def test_search_query_length(client, query):
     assert client.get('/search', params={'q': query}).status_code == 422
 
 
-def test_search_sees_new_movies(client):
-    client.post('/movies', json={'movie_id': 999010, 'title': 'Zorblax Returns', 'tags': 'zorblax alien wizard'})
+def test_search_sees_new_movies(client, admin_headers):
+    client.post('/movies', json={'movie_id': 999010, 'title': 'Zorblax Returns', 'tags': 'zorblax alien wizard'}, headers=admin_headers)
     data = client.get('/search', params={'q': 'zorblax'}).json()
     assert data['results'][0]['title'] == 'Zorblax Returns'

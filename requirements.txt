@@ -13,4 +13,7 @@ psycopg[binary]==3.3.9
 scipy==1.16.3
 mlflow==3.16.1
 openai==3.19.2
+PyJWT==2.10.1
+bcrypt==5.0.0
+python-multipart==0.0.37
 

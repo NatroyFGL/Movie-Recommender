@@ -6,6 +6,7 @@ import pytest
 from api import explain as explain_module
 from api.database import Movie
 from api.explain import ExplainError, build_messages, explain
+from tests.conftest import signup
 
 LIKED = [Movie(movie_id=272, title='Batman Begins', tags='batman gotham crime')]
 PICKS = [
@@ -57,21 +58,29 @@ def test_nothing_to_explain_does_not_call_openai():
 
 def test_endpoint_without_key_says_so(client, monkeypatch):
     monkeypatch.delenv('OPENAI_API_KEY', raising=False)
-    user_id = client.post('/users', json={'username': 'explainer1'}).json()['id']
-    response = client.get(f'/users/{user_id}/for-you/explained')
+    user_id, me = signup(client, 'explainer1')
+    response = client.get(f'/users/{user_id}/for-you/explained', headers=me)
     assert response.status_code == 503
+
+
+def test_endpoint_needs_your_own_login(client, monkeypatch):
+    monkeypatch.setenv('OPENAI_API_KEY', 'test-key')
+    user_id, _ = signup(client, 'explainer3')
+    _, someone_else = signup(client, 'explainer4')
+    assert client.get(f'/users/{user_id}/for-you/explained').status_code == 401
+    assert client.get(f'/users/{user_id}/for-you/explained', headers=someone_else).status_code == 403
 
 
 def test_endpoint_adds_reasons(client, monkeypatch):
     monkeypatch.setenv('OPENAI_API_KEY', 'test-key')
-    user_id = client.post('/users', json={'username': 'explainer2'}).json()['id']
-    client.put(f'/users/{user_id}/ratings/272', json={'stars': 5})
+    user_id, me = signup(client, 'explainer2')
+    client.put(f'/users/{user_id}/ratings/272', json={'stars': 5}, headers=me)
     first_pick = client.get(f'/users/{user_id}/for-you', params={'k': 2}).json()['recommendations'][0]['movie_id']
 
     fake = FakeClient({'explanations': [{'movie_id': first_pick, 'because_you_liked': 272, 'reason': 'Same dark Gotham.'}]})
     monkeypatch.setattr(explain_module, 'make_client', lambda: fake)
 
-    data = client.get(f'/users/{user_id}/for-you/explained', params={'k': 2}).json()
+    data = client.get(f'/users/{user_id}/for-you/explained', params={'k': 2}, headers=me).json()
     first, second = data['recommendations']
     assert first == {**first, 'reason': 'Same dark Gotham.', 'because_you_liked': 'Batman Begins'}
     assert second['reason'] is None

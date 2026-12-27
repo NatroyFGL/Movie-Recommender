@@ -8,6 +8,7 @@ from api import search
 from api.chat import chat, retrieval_query
 from api.database import Movie
 from api.explain import ExplainError
+from tests.conftest import signup
 
 CANDIDATES = [
     Movie(movie_id=155, title='The Dark Knight', tags='batman joker gotham'),
@@ -68,25 +69,34 @@ def words_only(monkeypatch):
     monkeypatch.setattr(search, 'meaning_available', lambda: False)
 
 
-def test_endpoint_without_key_says_so(client, monkeypatch):
+@pytest.fixture(scope='module')
+def me(client):
+    return signup(client, 'chatter')[1]
+
+
+def test_endpoint_needs_a_login(client):
+    assert client.post('/chat', json={'messages': [{'role': 'user', 'content': 'batman'}]}).status_code == 401
+
+
+def test_endpoint_without_key_says_so(client, monkeypatch, me):
     monkeypatch.delenv('OPENAI_API_KEY', raising=False)
-    response = client.post('/chat', json={'messages': [{'role': 'user', 'content': 'batman'}]})
+    response = client.post('/chat', json={'messages': [{'role': 'user', 'content': 'batman'}]}, headers=me)
     assert response.status_code == 503
 
 
-def test_endpoint_checks_the_messages(client):
-    assert client.post('/chat', json={'messages': []}).status_code == 422
-    assert client.post('/chat', json={'messages': [{'role': 'assistant', 'content': 'hi'}]}).status_code == 422
-    assert client.post('/chat', json={'messages': [{'role': 'robot', 'content': 'hi'}]}).status_code == 422
+def test_endpoint_checks_the_messages(client, me):
+    assert client.post('/chat', json={'messages': []}, headers=me).status_code == 422
+    assert client.post('/chat', json={'messages': [{'role': 'assistant', 'content': 'hi'}]}, headers=me).status_code == 422
+    assert client.post('/chat', json={'messages': [{'role': 'robot', 'content': 'hi'}]}, headers=me).status_code == 422
 
 
-def test_endpoint_answers_with_movies_and_posters(client, monkeypatch):
+def test_endpoint_answers_with_movies_and_posters(client, monkeypatch, me):
     monkeypatch.setenv('OPENAI_API_KEY', 'test-key')
     fake = FakeClient({'reply': 'You might like The Dark Knight.', 'movie_ids': [155]})
     monkeypatch.setattr(explain_module, 'make_client', lambda: fake)
     monkeypatch.setattr('api.chat.make_client', lambda: fake)
 
-    data = client.post('/chat', json={'messages': [{'role': 'user', 'content': 'batman joker gotham'}]}).json()
+    data = client.post('/chat', json={'messages': [{'role': 'user', 'content': 'batman joker gotham'}]}, headers=me).json()
     assert data['reply'] == 'You might like The Dark Knight.'
     assert [movie['title'] for movie in data['movies']] == ['The Dark Knight']
     assert data['movies'][0]['poster'] == 'https://example.com/poster.jpg'

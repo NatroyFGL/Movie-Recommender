@@ -14,7 +14,9 @@ from api.recommender import build_cf_index, build_index, recommend, recommend_hy
 from api.search import build_search_index, search_method, search_movies
 from api.explain import ExplainError, explain, explanations_available
 from api.chat import chat, chat_available, retrieval_query, CANDIDATES
-from api import users
+from api import auth, users
+from api.auth import admin_user, current_user
+from api.database import User
 from api.users import find_user
 
 data = {}
@@ -34,6 +36,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title='Movie Recommender API', lifespan=lifespan) # creates app
 app.include_router(users.router) # adds all the /users endpoints from api/users.py
+app.include_router(auth.router)  # adds /auth/login from api/auth.py
 
 #all ratings as a table: user_id, movie_id, stars
 def ratings_table(session):
@@ -117,7 +120,7 @@ def get_movie(movie_id: int, session: Session = Depends(get_session)):
 
 #CREATE: add a new movie
 @app.post('/movies', status_code=201)
-def create_movie(new_movie: MovieCreate, session: Session = Depends(get_session)):
+def create_movie(new_movie: MovieCreate, session: Session = Depends(get_session), admin: User = Depends(admin_user)):
     existing = session.exec(select(Movie).where(Movie.movie_id == new_movie.movie_id)).first()
     if existing:
         raise HTTPException(status_code=409, detail=f'Movie {new_movie.movie_id} already exists')
@@ -131,7 +134,7 @@ def create_movie(new_movie: MovieCreate, session: Session = Depends(get_session)
 
 #UPDATE: change only the fields that were sent
 @app.patch('/movies/{movie_id}')
-def update_movie(movie_id: int, changes: MovieUpdate, session: Session = Depends(get_session)):
+def update_movie(movie_id: int, changes: MovieUpdate, session: Session = Depends(get_session), admin: User = Depends(admin_user)):
     movie = find_movie(session, movie_id)
     movie.sqlmodel_update(changes.model_dump(exclude_none=True))
     session.add(movie)
@@ -142,7 +145,7 @@ def update_movie(movie_id: int, changes: MovieUpdate, session: Session = Depends
 
 #DELETE: remove a movie
 @app.delete('/movies/{movie_id}', status_code=204)
-def delete_movie(movie_id: int, session: Session = Depends(get_session)):
+def delete_movie(movie_id: int, session: Session = Depends(get_session), admin: User = Depends(admin_user)):
     movie = find_movie(session, movie_id)
     session.exec(delete(Rating).where(Rating.movie_id == movie_id))
     session.delete(movie)
@@ -205,7 +208,12 @@ class ChatResponse(BaseModel):
 
 #chat: search our movies with the conversation, then let the LLM answer using only what we found
 @app.post('/chat', response_model=ChatResponse)
-def chat_endpoint(request: ChatRequest, session: Session = Depends(get_session), index = Depends(get_search_index)):
+def chat_endpoint(
+    request: ChatRequest,
+    session: Session = Depends(get_session),
+    index = Depends(get_search_index),
+    me: User = Depends(current_user),
+):
     if request.messages[-1].role != 'user':
         raise HTTPException(status_code=422, detail='The last message must be from the user.')
     if not chat_available():
@@ -265,7 +273,10 @@ def for_you_explained(
     k: int = Query(5, ge=1, le=10),
     session: Session = Depends(get_session),
     index = Depends(get_index),
+    me: User = Depends(current_user),
 ):
+    if me.id != user_id:
+        raise HTTPException(status_code=403, detail='You can only see explanations for your own picks')
     if not explanations_available():
         raise HTTPException(status_code=503, detail='Explanations need an OPENAI_API_KEY in the .env file.')
 

@@ -55,7 +55,8 @@ Click a model to see how it works and what its score means.
 ║                                │ HTTP                                    ║
 ║                                ▼                                         ║
 ║   FastAPI ┌─ main.py   movies, recommendations, for-you, search, chat    ║
-║           └─ users.py  sign up, rate movies                              ║
+║           ├─ users.py  sign up, rate movies                              ║
+║           └─ auth.py   log in, JWT tokens, admins                        ║
 ║                │                                                         ║
 ║      ┌─────────┼──────────────┬───────────────┬──────────────┐           ║
 ║      ▼         ▼              ▼               ▼              ▼           ║
@@ -79,7 +80,7 @@ Click a model to see how it works and what its score means.
 ║  benchmark_search.py ──► vector_search.py (FAISS)                        ║
 ║  two_tower.py         PyTorch network  (best: 79% mixed with hybrid)     ║
 ║                                                                          ║
-║  tests/  115 tests, each file on its own temporary database              ║
+║  tests/  132 tests, each file on its own temporary database              ║
 ╚══════════════════════════════════════════════════════════════════════════╝
 
 ╔══════════════════════════════ 4. RUN IT ═════════════════════════════════╗
@@ -191,23 +192,35 @@ Mixes the hybrid and the neural network 50/50. This is the best model, and it be
 
 ## API
 
-| Method | Path | What it does |
-|---|---|---|
-| GET | `/health` | Server status and the active model |
-| GET | `/movies` | Search and list movies |
-| GET | `/movies/{id}` | One movie with its poster |
-| POST | `/movies` | Add a movie |
-| PATCH | `/movies/{id}` | Edit a movie |
-| DELETE | `/movies/{id}` | Delete a movie |
-| GET | `/movies/{id}/recommendations` | Similar movies |
-| POST | `/users` | Create a user |
-| GET | `/users/{id}` | View a user |
-| PUT | `/users/{id}/ratings/{movie_id}` | Rate a movie, or change a rating |
-| GET | `/users/{id}/ratings` | A user's ratings |
-| GET | `/users/{id}/for-you` | Personal recommendations |
-| GET | `/search?q=...` | Search movies by description |
-| GET | `/users/{id}/for-you/explained` | Personal picks, each with an AI-written reason |
-| POST | `/chat` | Chat about what to watch (RAG) |
+| Method | Path | What it does | Login |
+|---|---|---|---|
+| GET | `/health` | Server status and the active model | |
+| GET | `/movies` | Search and list movies | |
+| GET | `/movies/{id}` | One movie with its poster | |
+| POST | `/movies` | Add a movie | admin |
+| PATCH | `/movies/{id}` | Edit a movie | admin |
+| DELETE | `/movies/{id}` | Delete a movie | admin |
+| GET | `/movies/{id}/recommendations` | Similar movies | |
+| POST | `/users` | Sign up (username + password) | |
+| POST | `/auth/login` | Log in, get a token | |
+| GET | `/users/me` | Who am I | yes |
+| GET | `/users/{id}` | View a user | |
+| PUT | `/users/{id}/ratings/{movie_id}` | Rate a movie, or change a rating | yes, as that user |
+| GET | `/users/{id}/ratings` | A user's ratings | |
+| GET | `/users/{id}/for-you` | Personal recommendations | |
+| GET | `/search?q=...` | Search movies by description | |
+| GET | `/users/{id}/for-you/explained` | Personal picks, each with an AI-written reason | yes, as that user |
+| POST | `/chat` | Chat about what to watch (RAG) | yes |
+
+## Logins
+
+```
+POST /users        sign up        password stored as a bcrypt hash, never as plain text
+POST /auth/login   log in    ──►  token (JWT): "user 7, valid for 60 minutes", signed with JWT_SECRET
+then send it       Authorization: Bearer <token>   ──►  401 if missing or expired, 403 if not allowed
+```
+
+In `/docs`, click **Authorize** and log in to try the protected endpoints. To make someone an admin: `python -m scripts.make_admin USERNAME`. The imported MovieLens users have no password, so they can't log in.
 
 ## Setup
 
@@ -260,7 +273,7 @@ The web app has three tabs: similar movies, search by description, and chat. Use
 ## Tests and experiments
 
 ```
-python -m pytest                    # 115 tests, run on temporary databases
+python -m pytest                    # 132 tests, run on temporary databases
 python -m scripts.evaluate          # score every model
 python -m scripts.tune              # try different hybrid settings
 python -m scripts.benchmark_search  # FAISS vs numpy search speed
@@ -294,5 +307,5 @@ python -m mlflow ui --backend-store-uri sqlite:///mlflow.db
 
 ## Known limits
 
-- There is no login yet, so anyone who can reach the API can act as any user.
+- Ratings and personal picks can be viewed by anyone. Only changing them needs a login.
 - The collaborative model relearns its patterns only when the server restarts or a movie changes. New ratings still affect a user's own picks right away.

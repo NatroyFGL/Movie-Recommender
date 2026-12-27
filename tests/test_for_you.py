@@ -1,7 +1,10 @@
+from tests.conftest import signup
+
+
 def make_user_with_ratings(client, username, stars_by_movie):
-    user_id = client.post('/users', json={'username': username}).json()['id']
+    user_id, me = signup(client, username)
     for movie_id, stars in stars_by_movie.items():
-        client.put(f'/users/{user_id}/ratings/{movie_id}', json={'stars': stars})
+        client.put(f'/users/{user_id}/ratings/{movie_id}', json={'stars': stars}, headers=me)
     return user_id
 
 

@@ -3,6 +3,7 @@ from sqlmodel import Session, select
 
 from api.database import User
 from scripts.import_movielens import import_movielens, to_stars
+from tests.conftest import signup
 
 #a tiny fake MovieLens: 2 users, 6 ratings
 LINKS = """movieId,imdbId,tmdbId
@@ -64,8 +65,8 @@ def test_import_twice_gives_same_result(test_engine, fake_movielens):
 
 
 def test_import_keeps_other_users(client, test_engine, fake_movielens):
-    my_id = client.post('/users', json={'username': 'quang'}).json()['id']
-    client.put(f'/users/{my_id}/ratings/272', json={'stars': 5})
+    my_id, me = signup(client, 'quang')
+    client.put(f'/users/{my_id}/ratings/272', json={'stars': 5}, headers=me)
 
     import_movielens(test_engine, fake_movielens)
     assert len(client.get(f'/users/{my_id}/ratings').json()) == 1
