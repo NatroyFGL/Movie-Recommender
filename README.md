@@ -10,15 +10,11 @@ Each model was tested on 601 users from MovieLens. 20% of every user's ratings w
 
 | Model | Hit rate@10 | Precision@10 | Recall@10 |
 |---|---|---|---|
-| [Random](#random) | 0.040 | 0.004 | 0.001 |
 | [Most popular movies](#most-popular-movies) | 0.577 | 0.135 | 0.113 |
-| [Content, word counts](#content-word-counts) | 0.068 | 0.008 | 0.013 |
 | [Content, TF-IDF](#content-tf-idf) | 0.313 | 0.047 | 0.046 |
 | [Content, embeddings](#content-embeddings) | 0.225 | 0.030 | 0.026 |
-| [Collaborative filtering (SVD)](#collaborative-filtering-svd) | 0.755 | 0.207 | 0.219 |
-| [Hybrid (used by the API)](#hybrid) | 0.752 | 0.215 | 0.226 |
-| [Two-tower neural network](#two-tower-neural-network) | 0.747 | 0.189 | 0.196 |
-| [**Hybrid + two-tower**](#hybrid--two-tower) | **0.789** | **0.233** | **0.243** |
+| [Collaborative filtering (SVD)](#collaborative-filtering-svd) | **0.755** | 0.207 | 0.219 |
+| [**Hybrid (used by the API)**](#hybrid) | 0.752 | **0.215** | **0.226** |
 
 Click a model to see how it works and what its score means.
 
@@ -78,9 +74,8 @@ Click a model to see how it works and what its score means.
 ║  tune.py ───────► 15 hybrid settings ──┘                                 ║
 ║  evaluate_search.py   tagline search test                                ║
 ║  benchmark_search.py ──► vector_search.py (FAISS)                        ║
-║  two_tower.py         PyTorch network  (best: 79% mixed with hybrid)     ║
 ║                                                                          ║
-║  tests/  134 tests, each file on its own temporary database              ║
+║  tests/  129 tests, each file on its own temporary database              ║
 ╚══════════════════════════════════════════════════════════════════════════╝
 
 ╔══════════════════════════════ 4. RUN IT ═════════════════════════════════╗
@@ -152,23 +147,15 @@ This is retrieval-augmented generation (RAG): the model can only suggest movies 
 
 ## How the recommendations work
 
-The first two are baselines: simple methods that show whether the real models are any good.
-
-### Random
-
-Picks 10 movies at random. Only 4% of users get a hit, so this is the score of pure luck.
+The first one is a baseline: a simple method that shows whether the real models are any good.
 
 ### Most popular movies
 
 Shows everyone the most liked movies they haven't rated. It ignores personal taste but still gets 58%, because most people watch and like famous movies. It beats both content models, so this is the score a personal model has to beat.
 
-### Content, word counts
-
-Finds movies whose plot, genres, keywords, cast and director share words with the movies a user liked. Every word counts the same, so common words create bad matches. At 7%, it is barely better than random.
-
 ### Content, TF-IDF
 
-The same idea, but rare words like "gotham" count more than common words like "man". That lifts the hit rate from 7% to 31%. The API uses this model for similar movies.
+Finds movies whose plot, genres, keywords, cast and director share words with the movies a user liked. Rare words like "gotham" count more than common words like "man", because a rare shared word is a much stronger clue. The API uses this model for similar movies.
 
 ### Content, embeddings
 
@@ -181,14 +168,6 @@ Ignores the text and learns 50 taste patterns from about 70,000 MovieLens rating
 ### Hybrid
 
 Mixes 80% collaborative and 20% content. It scores about the same as collaborative filtering, but it can also recommend movies nobody has rated. The API uses it for personal picks. With fewer than 1,000 ratings in the database, the API uses the content model only.
-
-### Two-tower neural network
-
-A PyTorch model trained on the MovieLens ratings. One part turns a user's ratings into 64 numbers, the other turns each movie into 64 numbers, and it learns to match users with movies they like. It scores slightly below the hybrid for all users, but better for new users with only 3 likes (54% against 50%).
-
-### Hybrid + two-tower
-
-Mixes the hybrid and the neural network 50/50. This is the best model, and it beat the hybrid on all three random splits tested. The API doesn't use it yet, because PyTorch would make the Docker image much bigger.
 
 ## API
 
@@ -285,14 +264,14 @@ When logged in, every movie card has stars to rate it. The app calls `/api/...`.
 ## Tests and experiments
 
 ```
-python -m pytest                    # 134 tests, run on temporary databases
+python -m pytest                    # 129 tests, run on temporary databases
 python -m scripts.evaluate          # score every model
 python -m scripts.tune              # try different hybrid settings
 python -m scripts.benchmark_search  # FAISS vs numpy search speed
 python -m scripts.evaluate_search   # score search with movie taglines
 ```
 
-The embeddings, the two-tower network and the FAISS benchmark need extra packages: `pip install -r requirements-ml.txt`.
+The embeddings and the FAISS benchmark need extra packages: `pip install -r requirements-ml.txt`.
 
 `evaluate` and `tune` save their results to MLflow. To see them, run this and open http://localhost:5000:
 

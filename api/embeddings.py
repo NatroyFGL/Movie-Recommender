@@ -33,8 +33,8 @@ Saved file  model/movie_embeddings.npz
     key      'a3f9c1...'           which movies and tags it was made from
     vectors  4,800 x 384 numbers   (about 7 MB)
 
-Used by  scripts/evaluate.py (embeddings row) and api/two_tower.py (movie text).
-Not used by the live API in api/main.py.
+Used by  scripts/evaluate.py (embeddings row) and api/search.py (search by meaning).
+The live API uses it through /search, when sentence-transformers is installed.
 """
 import hashlib
 from functools import lru_cache
